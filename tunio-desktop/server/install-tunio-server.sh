@@ -122,6 +122,10 @@ systemctl reload avahi-daemon 2>/dev/null || systemctl restart avahi-daemon 2>/d
 systemctl daemon-reload
 systemctl enable tunio-server >/dev/null 2>&1
 systemctl restart tunio-server
+if [ -f /etc/systemd/system/tunio-bot.service ]; then  # the Discord bot uses the same code: update it too
+  "$APP/venv/bin/pip" install -q --upgrade "discord.py[voice]" || true
+  systemctl restart tunio-bot || true
+fi
 
 INFO="$(runuser -u tunio -- "${RUN_ENV[@]}" "$APP/venv/bin/python" -m tunio_desktop.homeserver --show)"
 field() { printf '%s' "$INFO" | python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"; }

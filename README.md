@@ -34,6 +34,7 @@ No ads. No account. Offline downloads, synced lyrics, listening together — and
 | 🎬 **Video mode** | Download the music video (360p → 4K) with subtitles. On Windows, a short looping clip plays over the cover. |
 | ♾️ **Autoplay** | Similar songs are added when the queue runs low, and the next song loads in advance. |
 | 🏠 **Home server** | A Raspberry Pi keeps every song you play, fills itself with the charts at night, and does the heavy lifting for your phones. |
+| 🤖 **Discord bot** | Play music in your Discord voice channels from the home server: slash commands, buttons, queue, loop, autoplay, effects and lyrics. |
 | 🎨 **Clean look** | Flat dark design (60-30-10), filled-in icons when selected, and small press animations everywhere. |
 
 ## 📸 Screenshots
@@ -139,6 +140,8 @@ The installer prints the server's address, its password and a QR code. In the ap
 - Every song played through it is kept, so the next time it starts **instantly**.
 - Every night it fills itself with the playlists you list on its page (the charts by default) and updates yt-dlp.
 - It hosts **Jams** and makes the MP4s for **video mode** on the phones.
+- It can run a **Discord music bot** (`/play`, queue, loop, autoplay, effects, lyrics) that plays from the same cache:
+  `curl -fsSL https://github.com/kinokuno1/Claude-allowed/releases/download/tunio-latest/install-tunio-bot.sh | sudo bash`
 - Use it away from home with Tailscale, or a domain (e.g. DuckDNS) behind Caddy with ports 80/443 forwarded.
 
 More: [`tunio-desktop/server/README.md`](tunio-desktop/server/README.md).

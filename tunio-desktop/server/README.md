@@ -83,6 +83,34 @@ can see how many songs are ready and the space used, change the **nightly chart 
 SoundCloud playlist links) and the **maximum space** (when full, the songs not played for the longest time are
 removed first), or fill it with the charts right away.
 
+## Discord bot (optional)
+
+A music bot for your Discord server that runs on the same Pi and uses the same songs: everything it plays is kept on
+the Pi, so popular songs start instantly.
+
+1. Open <https://discord.com/developers/applications>, click **New Application** (name it Tunio), then **Bot** >
+   **Reset Token** and copy the token. Keep it secret: it's the bot's password.
+2. On the Pi:
+   ```bash
+   curl -fsSL https://github.com/kinokuno1/Claude-allowed/releases/download/tunio-latest/install-tunio-bot.sh | sudo bash
+   ```
+   Paste the token when asked. It is saved only on the Pi (`/var/lib/tunio/bot.json`, readable by Tunio only).
+3. Open the invite link the installer prints and pick your Discord server. Join a voice channel and type `/play`.
+
+| Commands | |
+|---|---|
+| `/play` `/search` | A song name (with suggestions as you type) or a YouTube, Spotify, SoundCloud or TikTok link, playlists and albums too. `next:True` plays it right after the current song. |
+| `/pause` `/resume` `/skip` `/previous` `/replay` `/stop` | The basics, also as buttons under "Now playing". `/skip to:5` jumps in the queue. |
+| `/seek` `/forward` `/rewind` | Move in the song (`/seek 1:23`). |
+| `/queue` `/nowplaying` `/remove` `/move` `/shuffle` `/clear` `/removedupes` | Manage the queue. |
+| `/loop` `/autoplay` `/volume` | Loop the song or the queue, keep playing similar songs, volume 0-150%. |
+| `/filter` | Bass boost, nightcore, vaporwave, slowed + reverb, 8D, karaoke, tremolo, vibrato, speed. |
+| `/lyrics` | Lyrics of the song playing (the current line in bold), or of any song. |
+| `/join` `/leave` `/247` | It leaves after 5 minutes of silence, unless 24/7 is on. |
+
+New token: `curl -fsSL .../install-tunio-bot.sh | sudo NEW_TOKEN=1 bash`. Logs: `journalctl -u tunio-bot -f`.
+Updating the server (the install command) also updates the bot.
+
 ## Good to know
 
 - **Update Tunio server**: run the install command again. Songs, password and settings are kept. yt-dlp (the part

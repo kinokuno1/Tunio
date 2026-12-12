@@ -52,7 +52,7 @@ jobs:
         run: |
           mkdir -p dist
           tar --exclude='__pycache__' -czf dist/tunio-server.tar.gz -C tunio-desktop tunio_desktop
-          cp tunio-desktop/server/install-tunio-server.sh dist/
+          cp tunio-desktop/server/install-tunio-server.sh tunio-desktop/server/install-tunio-bot.sh dist/
           ls -la dist
 
       - name: Publish to the tunio-latest release
@@ -72,3 +72,4 @@ jobs:
           files: |
             dist/tunio-server.tar.gz
             dist/install-tunio-server.sh
+            dist/install-tunio-bot.sh
