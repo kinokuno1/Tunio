@@ -76,6 +76,7 @@ function openTrackMenu(anchor, t, playlistId) {
     ["addto", "playlist_add", "Add to playlist"],
     off ? ["undl", "delete", "Remove download"] : ["dl", "download", "Download (offline)"],
     ...(S.settings.video ? [["video", "download", `Download video (${S.settings.videoHeight || 720}p)`]] : []),
+    ...(dcReady() ? ["-", ["discord", "headset", "Play on Discord"], ["dcpl", "playlist_add", "Add to Discord playlist"]] : []),
     ...(playlistId ? ["-", ["rm", "remove_circle_outline", "Remove from this playlist"]] : []),
   ], async (a) => {
     if (a === "play") Player.play([t], 0, false, "search");
@@ -87,6 +88,8 @@ function openTrackMenu(anchor, t, playlistId) {
     if (a === "undl") { await api("download/remove", { track: t }); poll(); }
     if (a === "rm") { await api("playlist/remove", { id: playlistId, trackId: t.id }); poll(); }
     if (a === "video") downloadVideo(t);
+    if (a === "discord") dcSend(t);
+    if (a === "dcpl") { if (!DC.st) await dcPoll(); dcAddToPlaylist(t); }
   });
 }
 /** Video mode: downloads the song's music video (MP4, resolution and subtitles from Settings) to Videos\Tunio. */
@@ -301,8 +304,8 @@ window.addEventListener("mouseup", (e) => { if (e.button === 3) back(); if (e.bu
 // ------------------------------------------------------------------ top bar
 function setupTop() {
   $("#hback").innerHTML = icon("chevron_left"); $("#hfwd").innerHTML = icon("chevron_right");
-  $("#hhome").innerHTML = icon("home"); $("#hsettings").innerHTML = icon("settings"); $("#qclear").innerHTML = icon("clear");
-  $("#hback").onclick = back; $("#hfwd").onclick = forward; $("#hhome").onclick = () => go("home"); $("#hsettings").onclick = () => go("settings");
+  $("#hhome").innerHTML = icon("home"); $("#hsettings").innerHTML = icon("settings"); $("#hdiscord").innerHTML = icon("headset"); $("#qclear").innerHTML = icon("clear");
+  $("#hback").onclick = back; $("#hfwd").onclick = forward; $("#hhome").onclick = () => go("home"); $("#hsettings").onclick = () => go("settings"); $("#hdiscord").onclick = () => go("discord");
   const q = $("#q");
   const sync = () => { S.search.q = q.value; $("#qclear").classList.toggle("hidden", !q.value); $("#sicon").innerHTML = icon(isLink(q.value) ? "link" : "search"); };
   q.oninput = sync;
@@ -316,6 +319,7 @@ function updateTop() {
   $("#hback").disabled = S.hi === 0; $("#hfwd").disabled = S.hi >= S.hist.length - 1;
   $("#hhome").classList.toggle("on", route() === "home");
   $("#hhome").innerHTML = icon(route() === "home" ? "home" : "home_outlined");
+  $("#hdiscord").classList.toggle("on", route() === "discord");
 }
 
 // ------------------------------------------------------------------ Your Library (sidebar)
@@ -375,9 +379,10 @@ function render(navigated) {
     const html = lyricsHtml(), key = /data-key="([^"]*)"/.exec(html)?.[1];
     if (navigated || !key || $(".ly-wrap", sc)?.dataset.key !== key.replace(/&amp;/g, "&")) { sc.innerHTML = html; bindLyrics(); }
   } else if (r === "search" && !navigated && $("#results")) renderSearchResults();
+  else if (r === "discord" && !navigated && $("#dc")) renderDiscord();
   else {
     if (r.startsWith("pl:") && !playlist(r.slice(3)) && S.loaded) { S.hist.splice(S.hi, 1); S.hi = Math.max(0, S.hi - 1); return render(true); }
-    sc.innerHTML = `<div class="page">${r === "home" ? homeHtml() : r === "search" ? searchHtml() : r === "settings" ? settingsHtml() : collectionHtml(r)}</div>`;
+    sc.innerHTML = `<div class="page">${r === "home" ? homeHtml() : r === "search" ? searchHtml() : r === "settings" ? settingsHtml() : r === "discord" ? discordHtml() : collectionHtml(r)}</div>`;
     bindScreen(r);
     if (r === "search") renderSearchResults();
   }
@@ -549,6 +554,7 @@ function bindScreen(r) {
       S.search.source = b.dataset.src; render(true); if (S.search.q.trim() && !isLink(S.search.q)) runSearch(); });
     if (!S.search.q) setTimeout(() => $("#q").focus());
   }
+  if (r === "discord") bindDiscord();
   if (r === "settings") {
     $("#autoplay").onclick = async () => { await api("settings", { autoplay: !S.settings.autoplay }); S.settings.autoplay = !S.settings.autoplay; refresh(); };
     $("#clearcache").onclick = async () => { await api("cache/clear"); toast("Cache cleared"); };
@@ -563,7 +569,8 @@ function bindScreen(r) {
     const tracks = collTracks(r), pid = r.startsWith("pl:") ? r.slice(3) : null;
     $("#shuffle")?.addEventListener("click", () => { if (tracks.length) Player.play(tracks, Math.floor(Math.random() * tracks.length), true, r); });
     $("#dlall")?.addEventListener("click", async () => { await api("download", { tracks }); toast(`Downloading ${tracks.filter((t) => !S.offline.has(t.id)).length} songs in the background`); poll(); });
-    $("#collmore")?.addEventListener("click", (e) => showMenu(e.currentTarget, [["rename", "edit", "Rename"], ["dl", "download", "Download all"], "-", ["del", "delete", "Delete playlist"]], (a) => {
+    $("#collmore")?.addEventListener("click", (e) => showMenu(e.currentTarget, [["rename", "edit", "Rename"], ["dl", "download", "Download all"], ...(dcReady() ? [["discord", "headset", "Play on Discord"]] : []), "-", ["del", "delete", "Delete playlist"]], (a) => {
+      if (a === "discord") dcSendMany(tracks, playlist(pid)?.sourceUrl);
       if (a === "rename") nameDialog("Rename playlist", playlist(pid)?.name || "", async (n) => { if (n) { await api("playlist/rename", { id: pid, name: n }); poll(); } });
       if (a === "dl") $("#dlall") ? $("#dlall").click() : toast("Already downloaded");
       if (a === "del") dialog(`<h3>Delete “${esc(playlist(pid)?.name)}”?</h3><p class="muted">Downloaded songs stay in Downloads.</p>
@@ -571,6 +578,192 @@ function bindScreen(r) {
         $("#yes", m).onclick = async () => { close(); await api("playlist/delete", { id: pid }); await poll(); S.hist = ["home"]; S.hi = 0; render(true); }; });
     }));
   }
+}
+
+// ------------------------------------------------------------------ Discord: control your Discord music bot (its Tunio remote)
+const DC = { st: null, err: null, guild: store.get("tunio.dcGuild", ""), open: null, list: null, at: 0, edit: false, keys: {} };
+const dcReady = () => !!S.settings.discordUrl;
+const dcClean = (m) => String(m).replace(/\*\*|\|\||`/g, "").replace(/<@!?\d+>/g, "someone");
+/** Runs one of the bot's commands (the same code as its slash commands) and shows its answer. */
+async function dcCmd(command, options = {}, quiet = false) {
+  try {
+    const r = await api("discord/command", { guildId: DC.guild || DC.st?.guildId || "", command, options });
+    if (!quiet) for (const m of r.messages || []) toast(dcClean(m));
+    dcPoll();
+    return r;
+  } catch (e) { toast(e.message); dcPoll(); return null; }
+}
+async function dcPoll() {
+  if (!dcReady()) return;
+  try { DC.st = await api("discord/state", { guildId: DC.guild }); DC.err = null; DC.at = performance.now(); }
+  catch (e) { DC.err = e.message; }
+  if (route() === "discord") renderDiscord();
+}
+setInterval(() => { if (route() === "discord" && !document.hidden) dcPoll(); }, 2500);
+setInterval(() => { if (route() === "discord") dcTick(); }, 500);
+const dcQuery = (t) => (t.source === "SPOTIFY" ? t.matchedUrl : t.url) || [t.artist, t.title].filter(Boolean).join(" - ");
+function dcSend(t) { toast(`Sending “${t.title}” to Discord…`); dcCmd("pl", { song: dcQuery(t) }); }
+async function dcSendMany(tracks, sourceUrl) {
+  if (sourceUrl) { toast("Sending the playlist to Discord…"); return dcCmd("pl", { song: sourceUrl }); }
+  const list = tracks.slice(0, 100);
+  toast(`Sending ${list.length} songs to Discord…`);
+  for (const [i, t] of list.entries()) if (!(await dcCmd("pl", { song: dcQuery(t) }, i > 0))) break;
+}
+function dcAddToPlaylist(t) {
+  const pls = DC.st?.playlists || [];
+  if (!pls.length) return toast("Make a playlist first on the Discord page");
+  dialog(`<h3>Add to Discord playlist</h3><div class="dc-pick">${pls.map((p) => `<button class="lib-item" data-p="${esc(p.name)}">${icon("queue_music")}<span class="ellip">${esc(p.name)}</span><span class="muted small">${p.count} songs</span></button>`).join("")}</div>
+    <div class="end"><button class="link" data-close>Cancel</button></div>`, (m, close) => {
+    m.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => { close(); dcCmd("add-playlist", { playlist: b.dataset.p, song: dcQuery(t) }); });
+  });
+}
+
+function discordHtml() {
+  const setup = !dcReady() || DC.edit;
+  return `<div id="dc"><h1 class="title">Discord</h1>
+    ${setup ? `<div class="panel"><h3>Connect your Discord bot</h3>
+      <p class="muted small">In Discord, type <b style="color:var(--text)">/tunio</b>. Your bot answers (only you can see it) with its address and key.
+      Then Tunio can send songs to the voice channel you're in, and you get the bot's queue, playlists and controls here.</p>
+      <div class="dc-form"><input class="field" id="dcurl" placeholder="Address, like http://192.168.1.20:8686" value="${esc(S.settings.discordUrl || "")}" spellcheck="false">
+      <input class="field" id="dckey" type="password" placeholder="Key" value="${esc(S.settings.discordKey || "")}" spellcheck="false"></div>
+      <div class="end">${dcReady() ? `<button class="link" id="dccancel">Cancel</button>` : ""}<button class="btn solid" id="dcsave">Connect</button></div></div>`
+    : `<div id="dc-head"></div><div id="dc-now"></div>
+      <div class="panel dc-add"><input class="field" id="dcq" placeholder="Song name, or a YouTube / Spotify / SoundCloud / TikTok link" spellcheck="false">
+        <button class="btn solid" id="dcplay">${icon("play_arrow")}Play</button><button class="btn" id="dctts" title="Say it in the voice channel">${icon("mic")}Say</button></div>
+      <div id="dc-queue"></div><div id="dc-pls"></div>`}</div>`;
+}
+
+function dcSet(id, html, skipIfFocused = false) {
+  const el = $("#" + id);
+  if (!el || DC.keys[id] === html) return;
+  if (skipIfFocused && el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  DC.keys[id] = html; el.innerHTML = html;
+}
+function dcPos() {
+  const p = DC.st?.player;
+  if (!p?.current) return 0;
+  const pos = p.position + (p.paused || p.loading ? 0 : (performance.now() - DC.at) / 1000);
+  return p.current.duration ? Math.min(pos, p.current.duration) : pos;
+}
+function dcTick() {
+  const d = DC.st?.player?.current?.duration, pos = dcPos();
+  const f = $("#dc-fill"), t = $("#dc-t");
+  if (f && d) f.style.width = `${Math.min(100, pos / d * 100)}%`;
+  if (t) t.textContent = fmt(pos);
+}
+function renderDiscord() {
+  if (!$("#dc") || !$("#dc-head")) return;
+  const st = DC.st, p = st?.player, cur = p?.current;
+  if (DC.err && !st) {
+    dcSet("dc-head", `<div class="panel dc-err">${icon("close")}<div style="flex:1"><b>${esc(DC.err)}</b><div class="muted small">Check that the bot is running and that this PC can reach it.</div></div><button class="btn" data-dc="edit">${icon("settings")}Connection</button></div>`);
+    return;
+  }
+  if (!st) return dcSet("dc-head", `<div class="loading"><span class="spinner"></span></div>`);
+  dcSet("dc-head", `<div class="dc-head">
+      ${st.bot.avatar ? `<img class="dc-av" src="${esc(st.bot.avatar)}" alt="" referrerpolicy="no-referrer">` : `<div class="dc-av">${icon("headset")}</div>`}
+      <div style="flex:1;min-width:0"><div class="dc-name ellip">${esc(st.bot.name)}</div>
+        <div class="muted small ellip">${st.voice ? `${icon("volume_up", "i dc-ic")}In <b style="color:var(--text)">${esc(st.voice.name)}</b>` : "Not in a voice channel. Join one in Discord, then send a song."}${DC.err ? ` · <span class="dc-warn">${esc(DC.err)}</span>` : ""}</div></div>
+      ${st.guilds.length > 1 ? `<select class="sel" id="dcguild">${st.guilds.map((g) => `<option value="${esc(g.id)}" ${g.id === st.guildId ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select>` : `<span class="muted small">${esc(st.guilds[0]?.name || "")}</span>`}
+      <button class="icon-btn" data-dc="edit" title="Connection">${icon("settings")}</button></div>`, true);
+  dcSet("dc-now", cur ? `<div class="panel dc-now">${art(cur.thumbnail, "art dc-art")}
+      <div class="dc-meta"><div class="kind">${p.loading ? "Loading…" : p.paused ? "Paused" : "Now playing"}</div>
+        <div class="dc-title ellip" title="${esc(cur.title)}">${esc(cur.title)}</div>
+        <div class="muted small ellip">${cur.by ? `Added by ${esc(cur.by)}` : ""}</div>
+        <div class="dc-prog"><span class="small" id="dc-t">${fmt(dcPos())}</span>
+          <div class="dc-bar" data-dc="seek" title="Click to jump"><div id="dc-fill" style="width:${cur.duration ? Math.min(100, dcPos() / cur.duration * 100) : 0}%"></div></div>
+          <span class="small muted">${fmtOr(cur.duration)}</span></div>
+        <div class="dc-ctl">
+          <button class="fab" data-dc="pause" title="${p.paused ? "Resume" : "Pause"}">${icon(p.paused ? "play_arrow" : "pause")}</button>
+          <button class="icon-btn lg" data-dc="skip" title="Skip">${icon("skip_next")}</button>
+          <button class="icon-btn lg" data-dc="stop" title="Stop and leave the queue empty">${icon("stop")}</button>
+          <span class="spacer"></span>
+          <span class="dc-seg" title="Loop">${[["off", "Off"], ["song", "Song"], ["queue", "Queue"]].map(([v, l]) => `<button class="chip ${p.loop === v ? "on" : ""}" data-dc="loop:${v}">${v === "off" ? icon("repeat") : v === "song" ? icon("repeat_one") : icon("repeat")}${l}</button>`).join("")}</span>
+          <label class="dc-auto small">Autoplay<button class="switch ${p.autoplay ? "on" : ""}" data-dc="autoplay" role="switch" aria-checked="${p.autoplay}"></button></label>
+          <label class="dc-vol" title="Volume">${icon("volume_up")}<input type="range" min="1" max="200" value="${p.volume}" id="dcvol"><span class="small muted" id="dcvoln">${p.volume}%</span></label>
+        </div></div></div>`
+    : `<div class="panel muted dc-idle">${icon("headset")}Nothing is playing on Discord. Send a song from here, or right-click any song → <b style="color:var(--text)">Play on Discord</b>.</div>`, true);
+  const q = p?.queue || [];
+  dcSet("dc-queue", q.length ? `<div class="dc-sec"><h2>Up next <span class="muted small">${q.length} song${q.length === 1 ? "" : "s"}</span></h2>
+      <button class="btn" data-dc="qshuffle">${icon("shuffle")}Shuffle</button><button class="btn" data-dc="qclear">${icon("clear")}Clear</button></div>
+      <div class="dc-list">${q.map((t, i) => `<div class="dc-row"><span class="muted dc-n">${i + 1}</span>${art(t.thumbnail)}
+        <div class="ellip" style="flex:1"><div class="ellip">${esc(t.title)}</div><div class="muted small ellip">${t.by ? esc(t.by) : ""}</div></div>
+        <span class="muted small">${fmtOr(t.duration)}</span>
+        <button class="icon-btn" data-dc="qup:${i}" title="Move up" ${i ? "" : "disabled"}>${icon("arrow_upward")}</button>
+        <button class="icon-btn" data-dc="qrm:${i}" title="Remove">${icon("remove_circle_outline")}</button></div>`).join("")}</div>` : "");
+  const pls = st.playlists || [];
+  const open = DC.open && DC.list && DC.list.name.toLowerCase() === DC.open.toLowerCase() ? DC.list : null;
+  dcSet("dc-pls", `<div class="dc-sec"><h2>Bot playlists <span class="muted small">${pls.length}/5</span></h2>
+      <button class="btn" data-dc="plnew" ${pls.length >= 5 ? "disabled" : ""}>${icon("add")}New</button>
+      <button class="btn" data-dc="plimport" ${pls.length >= 5 ? "disabled" : ""}>${icon("link")}Import Spotify playlist</button></div>
+    ${pls.length ? pls.map((pl) => {
+      const isOpen = DC.open && pl.name.toLowerCase() === DC.open.toLowerCase();
+      return `<div class="panel dc-pl"><div class="dc-plh">
+        <button class="dc-plname" data-dc="plopen:${esc(pl.name)}">${icon(isOpen ? "expand_more" : "chevron_right")}<b class="ellip">${esc(pl.name)}</b><span class="muted small">${pl.count} songs</span></button>
+        <button class="chip ${pl.mode === "shuffle" ? "on" : ""}" data-dc="plmode:${esc(pl.name)}" title="Play in order or shuffled">${icon("shuffle")}${pl.mode === "shuffle" ? "Shuffle" : "In order"}</button>
+        <button class="btn solid" data-dc="plplay:${esc(pl.name)}" ${pl.count ? "" : "disabled"}>${icon("play_arrow")}Play</button></div>
+        ${isOpen ? `<div class="dc-add dc-pladd"><input class="field" data-pladd="${esc(pl.name)}" placeholder="Add a song: name or YouTube link" spellcheck="false"><button class="btn" data-dc="pladd:${esc(pl.name)}">${icon("add")}Add</button></div>
+          ${open ? `<div class="dc-list">${open.tracks.map((t, i) => `<div class="dc-row"><span class="muted dc-n">${i + 1}</span>${art(t.thumbnail)}<div class="ellip" style="flex:1">${esc(t.title)}</div>
+            <span class="muted small">${fmtOr(t.duration)}</span><button class="icon-btn" data-dc="plrm:${i + 1}:${esc(pl.name)}" title="Remove from playlist">${icon("remove_circle_outline")}</button></div>`).join("") || `<p class="muted small">Empty. Add songs above.</p>`}</div>` : `<div class="loading"><span class="spinner"></span></div>`}` : ""}</div>`;
+    }).join("") : `<p class="muted small">Playlists saved in the bot (up to 5 per server). Make one, or import one from Spotify.</p>`}`, true);
+  dcTick();
+}
+async function dcLoadList(name) {
+  try { DC.list = await api("discord/playlist", { guildId: DC.guild || DC.st?.guildId || "", name }); }
+  catch (e) { toast(e.message); DC.open = null; }
+  renderDiscord();
+}
+function bindDiscord() {
+  DC.keys = {};
+  const root = $("#dc");
+  if (!root) return;
+  $("#dcsave")?.addEventListener("click", async () => {
+    const _url = $("#dcurl").value.trim(), _key = $("#dckey").value.trim();
+    if (!_url || !_key) return toast("Enter the address and the key from /tunio");
+    const b = $("#dcsave"); b.disabled = true; b.textContent = "Connecting…";
+    try {
+      await api("discord/test", { _url, _key });
+      await api("settings", { discordUrl: _url, discordKey: _key });
+      S.settings.discordUrl = _url; S.settings.discordKey = _key; DC.edit = false; DC.st = null; DC.err = null;
+      toast("Connected to your Discord bot"); render(true);
+    } catch (e) { toast(e.message); b.disabled = false; b.textContent = "Connect"; }
+  });
+  $("#dccancel")?.addEventListener("click", () => { DC.edit = false; render(true); });
+  const send = (cmd, key) => { const inp = $("#dcq"), v = inp.value.trim(); if (!v) return inp.focus(); inp.value = ""; dcCmd(cmd, { [key]: v }); };
+  $("#dcplay")?.addEventListener("click", () => send("pl", "song"));
+  $("#dctts")?.addEventListener("click", () => send("tts", "text"));
+  $("#dcq")?.addEventListener("keydown", (e) => { if (e.key === "Enter") send("pl", "song"); });
+  root.addEventListener("change", (e) => {
+    if (e.target.id === "dcguild") { DC.guild = e.target.value; store.set("tunio.dcGuild", DC.guild); DC.open = null; dcPoll(); }
+    if (e.target.id === "dcvol") dcCmd("volume", { amount: +e.target.value }, true);
+  });
+  root.addEventListener("input", (e) => { if (e.target.id === "dcvol") $("#dcvoln").textContent = `${e.target.value}%`; });
+  root.addEventListener("keydown", (e) => { const n = e.target.dataset?.pladd; if (n && e.key === "Enter") $(`[data-dc="pladd:${CSS.escape(n)}"]`)?.click(); });
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dc]"); if (!b || b.disabled) return;
+    const [a, ...rest] = b.dataset.dc.split(":"), arg = rest.join(":");
+    const p = DC.st?.player;
+    if (a === "edit") { DC.edit = true; render(true); }
+    if (a === "pause" || a === "skip" || a === "stop") dcCmd(a);
+    if (a === "loop") dcCmd("loop", { mode: arg });
+    if (a === "autoplay") dcCmd("autoplay", { mode: p?.autoplay ? "off" : "on" });
+    if (a === "seek" && p?.current?.duration) { const r = b.getBoundingClientRect(); dcCmd("seek", { time: String(Math.floor((e.clientX - r.left) / r.width * p.current.duration)) }); }
+    if (a === "qrm") dcCmd("queue-remove", { index: +arg });
+    if (a === "qup") dcCmd("queue-move", { index: +arg, to: +arg - 1 }, true);
+    if (a === "qclear") dcCmd("queue-clear");
+    if (a === "qshuffle") dcCmd("queue-shuffle");
+    if (a === "plplay") dcCmd("pl-playlist", { playlist: arg });
+    if (a === "plmode") { const pl = DC.st.playlists.find((x) => x.name === arg); dcCmd("playlist-mode", { playlist: arg, mode: pl?.mode === "shuffle" ? "order" : "shuffle" }); }
+    if (a === "plopen") { DC.open = DC.open === arg ? null : arg; DC.list = null; renderDiscord(); if (DC.open) dcLoadList(arg); }
+    if (a === "pladd") { const inp = $(`[data-pladd="${CSS.escape(arg)}"]`), v = inp?.value.trim(); if (!v) return inp?.focus(); inp.value = ""; dcCmd("add-playlist", { playlist: arg, song: v }).then(() => dcLoadList(arg)); }
+    if (a === "plrm") { const [n, ...name] = arg.split(":"); dcCmd("remove-playlist", { playlist: name.join(":"), number: +n }).then(() => dcLoadList(name.join(":"))); }
+    if (a === "plnew") nameDialog("New bot playlist", "", (n) => n && dcCmd("create-playlist", { name: n }));
+    if (a === "plimport") dialog(`<h3>Import a Spotify playlist</h3><div class="dc-form"><input class="field" id="spu" placeholder="https://open.spotify.com/playlist/..." spellcheck="false"><input class="field" id="spn" placeholder="Name (optional)"></div>
+      <div class="end"><button class="link" data-close>Cancel</button><button class="btn solid" id="ok">Import</button></div>`, (m, close) => {
+      $("#spu", m).focus();
+      $("#ok", m).onclick = () => { const url = $("#spu", m).value.trim(); if (!url) return; close(); toast("Importing…"); dcCmd("import-playlist", { url, name: $("#spn", m).value.trim() }); };
+    });
+  });
+  dcPoll();
 }
 
 // ------------------------------------------------------------------ sliders (progress and volume)

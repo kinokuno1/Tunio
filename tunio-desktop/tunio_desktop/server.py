@@ -15,7 +15,7 @@ import traceback
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from . import engine
 from .core import Track
@@ -69,10 +69,44 @@ class Api:
         except Exception:  # noqa: BLE001
             return None
 
+    def discord(self, sub: str, body: dict):
+        """Talks to your Discord bot's Tunio remote (remote.js in the bot): state, playlists and commands."""
+        st = self.lib.settings
+        base = str(body.pop("_url", None) or st.get("discordUrl") or "").strip().rstrip("/")
+        key = str(body.pop("_key", None) or st.get("discordKey") or "").strip()
+        if not base:
+            raise ValueError("Connect your Discord bot first")
+        if not base.startswith(("http://", "https://")):
+            base = "http://" + base
+        if sub in ("state", "test"):
+            req, wait = urllib.request.Request(f"{base}/api/state?guild={quote(body.get('guildId') or '')}"), 8
+        elif sub == "playlist":
+            req, wait = urllib.request.Request(f"{base}/api/playlist?guild={quote(body.get('guildId') or '')}&name={quote(body.get('name') or '')}"), 8
+        elif sub == "command":
+            req = urllib.request.Request(f"{base}/api/command", data=json.dumps(body).encode(), method="POST",
+                                         headers={"Content-Type": "application/json"})
+            wait = 120  # joining a voice channel and finding a song can take a while
+        else:
+            raise KeyError(sub)
+        req.add_header("Authorization", f"Bearer {key}")
+        try:
+            with urllib.request.urlopen(req, timeout=wait) as r:  # noqa: S310 - the address you typed in Settings
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read() or b"{}").get("error")
+            except ValueError:
+                msg = None
+            raise RuntimeError(msg or f"The bot answered {e.code}") from None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise RuntimeError(f"Can't reach the bot at {base}. Is it running?") from None
+
     def handle(self, path: str, body: dict):
         lib = self.lib
         if path == "state":
             return lib.snapshot()
+        if path.startswith("discord/"):
+            return self.discord(path[8:], body)
         if path == "search":
             return {"title": None, "tracks": [t.to_dict() for t in engine.search(body.get("source", "YOUTUBE"), body["q"])]}
         if path == "resolve":
@@ -114,7 +148,7 @@ class Api:
         elif path == "download/remove":
             lib.remove_download(Track.from_dict(body["track"]))
         elif path == "settings":
-            lib.save_settings(**{k: v for k, v in body.items() if k in ("autoplay", "volume", "video", "videoHeight", "videoSubs")})
+            lib.save_settings(**{k: v for k, v in body.items() if k in ("autoplay", "volume", "video", "videoHeight", "videoSubs", "discordUrl", "discordKey")})
         elif path == "video/preview":  # the looping clip under the cover (video mode)
             return self.video.preview(body["track"]) or {}
         elif path == "video/download":
