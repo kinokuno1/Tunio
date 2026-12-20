@@ -1,0 +1,77 @@
+/**
+ * @name Moss
+ * @author Tunio
+ * @version 1.0.0
+ * @description Deep forest greens with a lime accent (#0A0C09, #1B1F1A, #2D3F0E, #8CB31D). Lime play buttons and switches, a progress line on the player bar, a lime ring around the cover while music plays, and a lime mark on the open playlist.
+ */
+
+:root {
+  /* The palette */
+  --moss-night: #0A0C09;          /* Night (background) */
+  --moss-bark: #1B1F1A;           /* Bark (panels) */
+  --moss-leaf: #2D3F0E;           /* Leaf (selected, hover) */
+  --moss-lime: #8CB31D;           /* Lime (accent) */
+
+  --tunio-bg: var(--moss-night);
+  --tunio-surface: var(--moss-bark);
+  --tunio-surface-hi: #232B1C;    /* Hover */
+  --tunio-surface-top: var(--moss-leaf);
+  --tunio-accent: var(--moss-lime);
+  --tunio-accent-light: #C6E36B;  /* Current lyric and links */
+  --tunio-accent-2: #B5D94A;      /* Second accent */
+  --tunio-text: #EEF3E6;          /* Text */
+  --tunio-muted: #A6B09A;         /* Secondary text */
+  --tunio-faint: #78826D;         /* Hints */
+  --tunio-line: rgba(140, 179, 29, .12); /* Separator lines */
+  --tunio-radius: 12px;           /* Corner radius */
+  --tunio-lyrics-bg: var(--moss-leaf);
+  --tunio-liked: var(--moss-leaf);
+  --tunio-downloads: #3B5213;     /* Downloads tile */
+  --tunio-glow: var(--moss-leaf);
+  --moss-on-lime: #0A0C09;        /* Icons and text on lime */
+}
+
+/* Lime buttons with dark icons: play buttons, main buttons, selected chips. */
+.fab, .pp, .btn.solid, .chip.on {
+  background: var(--moss-lime);
+  color: var(--moss-on-lime);
+}
+.fab:hover, .pp:hover, .btn.solid:hover { filter: brightness(1.1); }
+.btn:hover { border-color: var(--moss-lime); }
+
+/* Liked songs and Downloads tiles get lime icons. */
+.art.grad { color: var(--moss-lime); }
+
+/* The open playlist in Your Library gets a lime mark. */
+.lib-item.on { background: var(--moss-leaf); box-shadow: inset 3px 0 0 var(--moss-lime); }
+.lib-item:hover:not(.on) { background: var(--tunio-surface-hi); }
+
+/* Song rows: leafy hover, lime number when playing. */
+.row-track:hover { background: color-mix(in srgb, var(--moss-leaf) 55%, transparent); }
+.row-track.sel { background: var(--moss-leaf); }
+
+/* A thin lime line on top of the player bar shows how far into the song you are. */
+#bar { position: relative; }
+#bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: calc(var(--tunio-progress) * 100%);
+  background: var(--moss-lime);
+  border-radius: 0 2px 2px 0;
+  transition: width .25s linear;
+}
+
+/* A lime ring around the big cover while music plays. */
+.np-cover { transition: box-shadow .4s; }
+html[data-playing="true"] .np-cover { box-shadow: 0 0 0 2px var(--moss-lime), 0 16px 36px rgba(0, 0, 0, .5); }
+
+/* Lyrics: the current line in lime. */
+.ly-card p.on { color: var(--tunio-accent-light); }
+
+/* Scrollbars and selected text. */
+::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--moss-leaf) 80%, white 6%); }
+::-webkit-scrollbar-thumb:hover { background-color: var(--moss-lime); }
+::selection { background: var(--moss-lime); color: var(--moss-on-lime); }
