@@ -36,7 +36,7 @@ async function poll() {
     const s = await api("state");
     for (const e of s.errors || []) toast(e);
     const key = JSON.stringify([s.library, s.offline, s.progress, s.queue]);
-    S.offline = new Set(s.offline); S.progress = s.progress; S.queueInfo = s.queue; S.settings = s.settings; Look.apply(S.settings); Plugins.sync(S.settings.plugins);
+    S.offline = new Set(s.offline); S.progress = s.progress; S.queueInfo = s.queue; S.settings = s.settings; Look.apply(S.settings); Themes.sync(S.settings.themes); Plugins.sync(S.settings.plugins);
     S.offlineDir = s.offlineDir; S.engine = s.engine;
     if (!S.loaded) { S.loaded = true; Volume.init(typeof s.settings.volume === "number" ? s.settings.volume : 0.8); }
     if (key !== libKey) { libKey = key; S.lib = s.library; refresh(); }
@@ -535,9 +535,9 @@ const Look = (() => {
     const root = document.documentElement;
     root.dataset.theme = look.theme;
     if (look.accent) {
-      root.style.setProperty("--c10", look.accent);
-      root.style.setProperty("--c10-light", `color-mix(in srgb, ${look.accent} 45%, white)`);
-    } else { root.style.removeProperty("--c10"); root.style.removeProperty("--c10-light"); }
+      root.style.setProperty("--tunio-accent", look.accent);
+      root.style.setProperty("--tunio-accent-light", `color-mix(in srgb, ${look.accent} 45%, white)`);
+    } else { root.style.removeProperty("--tunio-accent"); root.style.removeProperty("--tunio-accent-light"); }
     $("#dim").style.opacity = String(Math.max(0, Math.min(0.6, 1 - look.brightness)));
     store.set("tunio.look", look);
   }
@@ -555,6 +555,9 @@ const Plugins = (() => {
     playPause: () => Player.toggle(), next: () => Player.next(), previous: () => Player.prev(),
     onSong(fn) { songFns.push(fn); },
     css(text) { const s = document.createElement("style"); s.textContent = text; document.head.append(s); return s; },
+    on(event, fn) { Live.on(event, fn); },
+    setVar(name, value) { document.documentElement.style.setProperty(name, value); },
+    async play(query) { const r = await api("search", { q: query, source: "YOUTUBE" }); if (r.tracks[0]) Player.play([r.tracks[0]], 0, false, "search"); return r.tracks[0] || null; },
   };
   window.tunio = tunio;
   setInterval(() => {
@@ -587,6 +590,209 @@ const PLUGIN_EXAMPLES = [
   { name: "Song change pop-up", kind: "js", code: "tunio.onSong((song) => tunio.toast(`Now playing: ${song.title}`));" },
 ];
 
+// ------------------------------------------------------------------ custom themes (like BetterDiscord): CSS files with a header and variables
+const THEME_TEMPLATE = `/**
+ * @name My theme
+ * @author You
+ * @version 1.0.0
+ * @description A short description of your theme.
+ */
+
+:root {
+  --tunio-bg: #0E0E12;           /* Background */
+  --tunio-surface: #1A1823;      /* Panels, cards, player bar */
+  --tunio-surface-hi: #252231;   /* Hover */
+  --tunio-surface-top: #2E2A3C;  /* Pressed */
+  --tunio-accent: #7C4DEE;       /* Accent (switches, highlights) */
+  --tunio-accent-light: #C9B6FF; /* Light accent (lyrics, links) */
+  --tunio-text: #F7F7FA;         /* Text */
+  --tunio-muted: #B5B3C2;        /* Secondary text */
+  --tunio-radius: 10px;          /* Corner radius */
+  --tunio-font: "Segoe UI", system-ui, sans-serif; /* Font */
+}
+
+/* Live values from the player: var(--tunio-cover), var(--tunio-cover-color), var(--tunio-progress), var(--tunio-bpm)
+   and html[data-playing="true"], html[data-route="lyrics"], html[data-source="SPOTIFY"]. */
+html[data-playing="true"] #np { background: color-mix(in srgb, var(--tunio-cover-color) 16%, var(--tunio-surface)); }
+`;
+const THEME_GUIDE = `<h3>Make your own theme</h3>
+  <div class="guide muted small">
+  <p>A theme is a CSS file. Start it with a header, like BetterDiscord themes, then change the variables. Every <code>--variable</code> in a <code>:root { }</code> block shows up in <b>Customize</b>, with a colour picker for colours. A comment after it becomes its label.</p>
+  <pre>${esc(THEME_TEMPLATE.split("\n").slice(0, 7).join("\n"))}</pre>
+  <h3 style="margin-top:14px">Theme variables</h3>
+  <table>${[["--tunio-bg", "Background (the main area)"], ["--tunio-surface", "Panels, cards, sidebar, player bar"], ["--tunio-surface-hi / -top", "Hover / pressed panels"],
+    ["--tunio-accent", "Accent: switches, highlights"], ["--tunio-accent-light", "Light accent: current lyric, links"], ["--tunio-accent-2", "Second accent"],
+    ["--tunio-text / -muted / -faint", "Text, secondary text, hints"], ["--tunio-line", "Separator lines"], ["--tunio-radius", "Corner radius"], ["--tunio-font", "Font"]]
+    .map(([k, v]) => `<tr><td><code>${k}</code></td><td>${v}</td></tr>`).join("")}</table>
+  <h3 style="margin-top:14px">Live values (Tunio updates them while it plays)</h3>
+  <table>${[["var(--tunio-cover)", "The song's cover, as url(...). Use it as a background-image."], ["var(--tunio-cover-color)", "The cover's main colour."],
+    ["var(--tunio-progress)", "How far into the song, from 0 to 1. Try width: calc(var(--tunio-progress) * 100%)."], ["var(--tunio-bpm)", "The song's tempo (when 3D lyrics measure it), else 0."],
+    ['html[data-playing="true"]', "Music is playing (false when paused)."], ['html[data-route="lyrics"]', "The page you're on: home, search, lyrics, settings, liked, downloads, discord, pl:…"],
+    ['html[data-source="SPOTIFY"]', "Where the song comes from: YOUTUBE, SOUNDCLOUD, TIKTOK, SPOTIFY."]]
+    .map(([k, v]) => `<tr><td><code>${esc(k)}</code></td><td>${v}</td></tr>`).join("")}</table>
+  <h3 style="margin-top:14px">Functions for plugins (JavaScript)</h3>
+  <table>${[["tunio.onSong(fn)", "Runs fn(song) when the song changes."], ["tunio.on(event, fn)", 'Events: "song", "play", "pause", "route".'], ["tunio.current()", "The song playing now."],
+    ["tunio.playPause() / next() / previous()", "Player controls."], ["tunio.play(query)", "Searches and plays a song."], ["tunio.setVar(name, value)", "Sets a theme variable, like tunio.setVar('--tunio-accent', '#1DB954')."],
+    ["tunio.css(text)", "Adds CSS."], ["tunio.toast(text)", "Shows a small message."], ["tunio.go(page)", "Opens a page: home, search, lyrics, settings..."]]
+    .map(([k, v]) => `<tr><td><code>${esc(k)}</code></td><td>${v}</td></tr>`).join("")}</table></div>
+  <div class="end"><button class="btn" id="copytpl">${icon("content_paste")}Copy starter theme</button><button class="btn solid" data-close>Done</button></div>`;
+
+const Themes = (() => {
+  function meta(code) {
+    const head = /\/\*\*([\s\S]*?)\*\//.exec(code)?.[1] || "", out = {};
+    for (const m of head.matchAll(/@(\w+)[ \t]+([^\n]*)/g)) out[m[1]] = m[2].replace(/\s*\*?\s*$/, "").trim();
+    return out;
+  }
+  /** Every --variable declared in :root blocks: [{ name, value, label }]. */
+  function vars(code) {
+    const out = [], seen = new Set();
+    for (const block of code.matchAll(/:root\s*\{([^}]*)\}/g)) {
+      for (const m of block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);[ \t]*(?:\/\*\s*([^*]*?)\s*\*\/)?/g)) {
+        if (seen.has(m[1])) continue;
+        seen.add(m[1]); out.push({ name: m[1], value: m[2].trim(), label: m[3] || "" });
+      }
+    }
+    return out;
+  }
+  function sync(list = []) {
+    const on = list.filter((t) => t.on);
+    const want = new Set(on.map((t) => "thm-" + t.id));
+    for (const t of on) {
+      let el = document.getElementById("thm-" + t.id);
+      if (!el) { el = document.createElement("style"); el.id = "thm-" + t.id; }
+      if (el.textContent !== t.code) el.textContent = t.code;
+      document.head.append(el); // keep the order of the list
+    }
+    document.querySelectorAll("style[id^='thm-']").forEach((el) => { if (!want.has(el.id)) el.remove(); });
+    // Your customized values win over the themes' own.
+    const custom = on.flatMap((t) => Object.entries(t.vars || {})).map(([k, v]) => `${k}: ${v};`).join(" ");
+    let v = document.getElementById("theme-vars");
+    if (!v) { v = document.createElement("style"); v.id = "theme-vars"; }
+    v.textContent = custom ? `:root { ${custom} }` : "";
+    document.head.append(v);
+  }
+  return { meta, vars, sync };
+})();
+
+/** Live values for themes and plugins: cover, cover colour, progress, tempo, playing, page, source. */
+const Live = (() => {
+  const root = document.documentElement, fns = {};
+  let song = null, playing = null, page = null;
+  const emit = (ev, arg) => { for (const fn of fns[ev] || []) { try { fn(arg); } catch (e) { console.error(e); } } };
+  function coverColor(url) {
+    if (!url) return root.style.removeProperty("--tunio-cover-color");
+    const img = new Image();
+    img.crossOrigin = "anonymous"; img.referrerPolicy = "no-referrer";
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas"); c.width = c.height = 16;
+        const g = c.getContext("2d"); g.drawImage(img, 0, 0, 16, 16);
+        const d = g.getImageData(0, 0, 16, 16).data; let r = 0, gg = 0, b = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+          const w = 1 + (mx - mn) / 32; r += d[i] * w; gg += d[i + 1] * w; b += d[i + 2] * w; n += w; }
+        root.style.setProperty("--tunio-cover-color", `rgb(${Math.round(r / n)}, ${Math.round(gg / n)}, ${Math.round(b / n)})`);
+      } catch { root.style.removeProperty("--tunio-cover-color"); } // the site doesn't allow reading its pixels
+    };
+    img.onerror = () => root.style.removeProperty("--tunio-cover-color");
+    img.src = url;
+  }
+  function tick() {
+    const t = Player.current(), isPlaying = !!t && !audio.paused;
+    if ((t?.id || null) !== song) {
+      song = t?.id || null;
+      root.style.setProperty("--tunio-cover", t?.thumbnail ? `url("${String(t.thumbnail).replace(/["\\]/g, "")}")` : "none");
+      root.dataset.source = t?.source || "";
+      coverColor(t?.thumbnail);
+      if (t) emit("song", t);
+    }
+    if (isPlaying !== playing) { playing = isPlaying; root.dataset.playing = String(isPlaying); emit(isPlaying ? "play" : "pause", t); }
+    if (route() !== page) { page = route(); root.dataset.route = page; emit("route", page); }
+    root.style.setProperty("--tunio-progress", audio.duration ? (audio.currentTime / audio.duration).toFixed(4) : "0");
+    root.style.setProperty("--tunio-bpm", String(Beat.on ? Math.round(Beat.bpm() || 0) : 0));
+  }
+  setInterval(tick, 250);
+  return { on(ev, fn) { (fns[ev] ||= []).push(fn); } };
+})();
+
+function themeDialog(t, done) {
+  dialog(`<h3>${t ? `Edit “${esc(t.name)}”` : "New theme"}</h3>
+    <textarea class="field code" id="tcode" rows="18" spellcheck="false">${esc(t?.code || THEME_TEMPLATE)}</textarea>
+    <div class="end"><button class="link" id="tguide">Theme guide</button><span class="spacer" style="flex:1"></span><button class="link" data-close>Cancel</button><button class="btn solid" id="ok">Save</button></div>`, (m, close) => {
+    $(".dialog", m).classList.add("wide");
+    $("#tguide", m).onclick = () => { close(); themeGuide(); };
+    $("#ok", m).onclick = () => { const code = $("#tcode", m).value; if (!code.trim()) return; close(); done(code); };
+  });
+}
+function themeGuide() {
+  dialog(THEME_GUIDE, (m) => {
+    $(".dialog", m).classList.add("wide");
+    $("#copytpl", m).onclick = async () => { try { await navigator.clipboard.writeText(THEME_TEMPLATE); toast("Copied the starter theme"); } catch { toast("Couldn't copy"); } };
+  });
+}
+function themeFromCode(code, old) {
+  const m = Themes.meta(code);
+  return { id: old?.id || Math.random().toString(36).slice(2, 10), on: old ? old.on : true, vars: old?.vars || {}, code,
+    name: m.name || old?.name || "My theme", author: m.author || "", version: m.version || "", description: m.description || "" };
+}
+const themeList = () => S.settings.themes || [];
+function saveThemes(list) { return saveSetting("themes", list); }
+function customizeDialog(t) {
+  const vs = Themes.vars(t.code), cur = { ...(t.vars || {}) };
+  if (!vs.length) return toast("This theme has no variables to customize");
+  const hex = (v) => /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.test(v.trim());
+  const full = (v) => (v.length === 4 ? "#" + [...v.slice(1)].map((c) => c + c).join("") : v);
+  dialog(`<h3>Customize “${esc(t.name)}”</h3><p class="muted small" style="margin:0">Changes show right away. Reset puts back the theme's own value.</p>
+    <div class="var-grid">${vs.map((v) => {
+      const val = cur[v.name] ?? v.value;
+      return `<div class="ellip"><div class="ellip">${esc(v.label || v.name.replace(/^--(tunio-)?/, "").replace(/-/g, " "))}</div><code>${esc(v.name)}</code></div>
+        ${hex(val) ? `<input type="color" data-var="${esc(v.name)}" value="${esc(full(val.trim()))}">` : `<input class="field" data-var="${esc(v.name)}" value="${esc(val)}" spellcheck="false">`}
+        <button class="icon-btn" data-reset="${esc(v.name)}" title="Reset">${icon("clear")}</button>`;
+    }).join("")}</div>
+    <div class="end"><button class="link" data-close id="cancel">Cancel</button><button class="btn solid" id="ok">Save</button></div>`, (m, close) => {
+    $(".dialog", m).classList.add("wide");
+    const preview = () => Themes.sync(themeList().map((x) => x.id === t.id ? { ...x, vars: cur } : x));
+    m.querySelectorAll("[data-var]").forEach((inp) => inp.oninput = () => { cur[inp.dataset.var] = inp.value; preview(); });
+    m.querySelectorAll("[data-reset]").forEach((b) => b.onclick = () => {
+      const name = b.dataset.reset, base = vs.find((v) => v.name === name).value, inp = m.querySelector(`[data-var="${CSS.escape(name)}"]`);
+      delete cur[name]; inp.value = inp.type === "color" && hex(base) ? full(base) : base; preview();
+    });
+    const restore = () => Themes.sync(themeList());
+    m.addEventListener("click", (e) => { if (e.target === m || e.target.id === "cancel") restore(); });
+    $("#ok", m).onclick = () => { close(); saveThemes(themeList().map((x) => x.id === t.id ? { ...x, vars: cur } : x)); };
+  });
+}
+function themesPanelHtml() {
+  const list = themeList();
+  const dots = (t) => { const v = Object.fromEntries(Themes.vars(t.code).map((x) => [x.name, (t.vars || {})[x.name] ?? x.value]));
+    return `<div class="theme-dot">${["--tunio-bg", "--tunio-surface", "--tunio-accent", "--tunio-text"].map((k) => `<i style="background:${esc(v[k] || "transparent")}"></i>`).join("")}</div>`; };
+  return `<div class="panel"><div class="set-row"><div style="flex:1"><h3>Custom themes</h3><span class="muted small">CSS themes, like BetterDiscord. They go on top of the theme and accent above.</span></div>
+      <button class="link" id="thguide">Theme guide</button></div>
+    ${list.map((t) => `<div class="theme-row">${dots(t)}<div style="flex:1;min-width:0"><b class="ellip">${esc(t.name)}</b>
+        <div class="muted small ellip">${[t.author && `by ${esc(t.author)}`, t.version && `v${esc(t.version)}`, esc(t.description || "")].filter(Boolean).join(" · ")}</div></div>
+      <button class="btn" data-th-custom="${t.id}">${icon("edit")}Customize</button>
+      <button class="icon-btn" data-th-edit="${t.id}" title="Edit the CSS">${icon("code")}</button>
+      <button class="icon-btn" data-th-del="${t.id}" title="Remove">${icon("delete")}</button>
+      <button class="switch ${t.on ? "on" : ""}" data-th-on="${t.id}" role="switch" aria-checked="${!!t.on}" title="On / off"></button></div>`).join("")}
+    <div class="set-chips" style="margin-top:14px"><button class="btn" id="thnew">${icon("add")}New theme</button>
+      <label class="btn">${icon("folder_open")}Import theme file<input type="file" id="thfile" accept=".css" multiple hidden></label></div></div>`;
+}
+function bindThemes() {
+  $("#thguide").onclick = themeGuide;
+  $("#thnew").onclick = () => themeDialog(null, (code) => { saveThemes([...themeList(), themeFromCode(code)]); toast("Theme added"); });
+  $("#thfile").onchange = async (e) => {
+    const added = [];
+    for (const f of e.target.files) { const t = themeFromCode(await f.text()); if (t.name === "My theme") t.name = f.name.replace(/(\.theme)?\.css$/i, ""); added.push(t); }
+    if (added.length) { saveThemes([...themeList(), ...added]); toast(added.length === 1 ? `Added “${added[0].name}”` : `Added ${added.length} themes`); }
+  };
+  document.querySelectorAll("[data-th-on]").forEach((b) => b.onclick = () => saveThemes(themeList().map((t) => t.id === b.dataset.thOn ? { ...t, on: !t.on } : t)));
+  document.querySelectorAll("[data-th-del]").forEach((b) => b.onclick = () => saveThemes(themeList().filter((t) => t.id !== b.dataset.thDel)));
+  document.querySelectorAll("[data-th-edit]").forEach((b) => b.onclick = () => {
+    const t = themeList().find((x) => x.id === b.dataset.thEdit);
+    themeDialog(t, (code) => saveThemes(themeList().map((x) => x.id === t.id ? themeFromCode(code, x) : x)));
+  });
+  document.querySelectorAll("[data-th-custom]").forEach((b) => b.onclick = () => customizeDialog(themeList().find((x) => x.id === b.dataset.thCustom)));
+}
+
 const ADV = { open: store.get("tunio.advanced", false) };
 function settingsHtml() {
   const st = S.settings, plugins = st.plugins || [];
@@ -604,6 +810,8 @@ function settingsHtml() {
         <label class="swatch custom ${st.accent && !ACCENTS.some((c) => c.toLowerCase() === st.accent.toLowerCase()) ? "on" : ""}" title="Pick any colour" style="--s:${esc(st.accent || "#ffffff")}"><input type="color" id="accentpick" value="${esc(st.accent || "#7C4DEE")}"></label></div>`)}
       ${row("Brightness", "Dims the whole app, for listening at night.", `<label class="set-range">${icon("light_mode", "i dim-ic")}<input type="range" id="bright" min="40" max="100" value="${bright}"><span class="small muted" id="brightn">${bright}%</span></label>`)}
     </div>
+
+    ${themesPanelHtml()}
 
     <h2 class="set-h">Plugins</h2>
     <div class="panel"><p class="muted small" style="margin-top:0">Change how Tunio looks or works with small add-ons, like Spicetify. Only add plugins from people you trust.</p>
@@ -650,6 +858,7 @@ async function saveSetting(k, v, rerender = true) {
   await api("settings", { [k]: v });
   Look.apply(S.settings);
   if (k === "plugins") Plugins.sync(v);
+  if (k === "themes") Themes.sync(v);
   if (rerender) { refresh(); renderNp(); }
 }
 function pluginDialog(p, done) {
@@ -676,13 +885,14 @@ function bindSettings() {
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.onclick = () => saveSetting("theme", b.dataset.themePick));
   document.querySelectorAll("[data-accent]").forEach((b) => b.onclick = () => saveSetting("accent", b.dataset.accent === ACCENTS[0] ? "" : b.dataset.accent));
   const pick = $("#accentpick");
-  pick.oninput = () => { document.documentElement.style.setProperty("--c10", pick.value); pick.parentElement.style.setProperty("--s", pick.value); };
+  pick.oninput = () => { document.documentElement.style.setProperty("--tunio-accent", pick.value); pick.parentElement.style.setProperty("--s", pick.value); };
   pick.onchange = () => saveSetting("accent", pick.value);
   const br = $("#bright");
   br.oninput = () => { $("#brightn").textContent = `${br.value}%`; Look.apply({ ...st, brightness: br.value / 100 }); };
   br.onchange = () => saveSetting("brightness", br.value / 100, false);
   $("#clearcache").onclick = async () => { await api("cache/clear"); toast("Cache cleared"); };
   api("cache").then((c) => { const el = $("#cachesz"); if (el) el.textContent = `${(c.bytes / 1048576).toFixed(0)} MB of songs you've played, so replays start instantly. The oldest go first above 1 GB.`; });
+  bindThemes();
   // plugins
   const plugins = () => S.settings.plugins || [];
   $("#plgadd").onclick = () => pluginDialog(null, addPlugin);

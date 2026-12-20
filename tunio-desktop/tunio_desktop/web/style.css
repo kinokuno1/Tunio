@@ -7,29 +7,49 @@
                              the playing song, the selected item and Liked hearts
    Text is always light on these dark surfaces (contrast ≥ 7:1 for body text, ≥ 4.5:1 for muted text). */
 :root {
-  --c60: #0E0E12;
-  --c30: #1A1823;
-  --c30-hi: #252231;
-  --c30-top: #2E2A3C;
-  --c10: #7C4DEE;
-  --c10-2: #D4337F;
+  /* Theme variables: custom themes set these (see Settings › Appearance › Theme guide). */
+  --tunio-bg: #0E0E12;
+  --tunio-surface: #1A1823;
+  --tunio-surface-hi: #252231;
+  --tunio-surface-top: #2E2A3C;
+  --tunio-accent: #7C4DEE;
+  --tunio-accent-light: #C9B6FF;
+  --tunio-accent-2: #D4337F;
+  --tunio-text: #F7F7FA;
+  --tunio-muted: #B5B3C2;
+  --tunio-faint: #8D8A9C;
+  --tunio-line: rgba(255, 255, 255, .09);
+  --tunio-radius: 10px;
+  --tunio-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Live values, updated by Tunio while it plays. */
+  --tunio-cover: none;
+  --tunio-cover-color: var(--tunio-accent);
+  --tunio-progress: 0;
+  --tunio-bpm: 0;
+
+  --c60: var(--tunio-bg);
+  --c30: var(--tunio-surface);
+  --c30-hi: var(--tunio-surface-hi);
+  --c30-top: var(--tunio-surface-top);
+  --c10: var(--tunio-accent);
+  --c10-2: var(--tunio-accent-2);
   --c10-grad: var(--c10-light); /* flat: no gradients */
-  --c10-light: #C9B6FF;
+  --c10-light: var(--tunio-accent-light);
   --pink-light: #FFA8D8;
-  --text: #F7F7FA;
-  --muted: #B5B3C2;
-  --faint: #8D8A9C;
-  --line: rgba(255, 255, 255, .09);
+  --text: var(--tunio-text);
+  --muted: var(--tunio-muted);
+  --faint: var(--tunio-faint);
+  --line: var(--tunio-line);
   --good: #6EE7B7;
   --error: #FECACA;
   --side-w: 300px;
   --np-w: 320px;
-  --radius: 10px;
+  --radius: var(--tunio-radius);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--c60); color: var(--text); overflow: hidden;
-  font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+  font: 14px/1.4 var(--tunio-font); -webkit-font-smoothing: antialiased; user-select: none; }
 input { user-select: text; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:focus-visible, input:focus-visible, .row-track:focus-visible { outline: 2px solid var(--c10-light); outline-offset: 2px; }
@@ -699,8 +719,8 @@ kbd { font: 12px/1 inherit; padding: 3px 6px; border-radius: 4px; background: va
 .panel .end { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Themes (Settings › Appearance). Dark is the default above. */
-[data-theme=black] { --c60: #000; --c30: #121212; --c30-hi: #1E1E1E; --c30-top: #2A2A2A; --muted: #B3B3B3; --faint: #8A8A8A; }
-[data-theme=dots] { --c60: #000; --c30: #0D0D0D; --c30-hi: #1A1A1A; --c30-top: #262626; --c10: #E3211B; --c10-light: #FF7A75; --muted: #A6A6A6; --faint: #7A7A7A; }
+[data-theme=black] { --tunio-bg: #000; --tunio-surface: #121212; --tunio-surface-hi: #1E1E1E; --tunio-surface-top: #2A2A2A; --tunio-muted: #B3B3B3; --tunio-faint: #8A8A8A; }
+[data-theme=dots] { --tunio-bg: #000; --tunio-surface: #0D0D0D; --tunio-surface-hi: #1A1A1A; --tunio-surface-top: #262626; --tunio-accent: #E3211B; --tunio-accent-light: #FF7A75; --tunio-muted: #A6A6A6; --tunio-faint: #7A7A7A; }
 [data-theme=dots] #screen { background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.2px); background-size: 16px 16px; }
 [data-theme=dots] h1.title, [data-theme=dots] .set-h { font-family: "Space Mono", ui-monospace, Consolas, monospace; letter-spacing: 0; text-transform: uppercase; }
 #dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 9999; transition: opacity .2s; }
@@ -737,3 +757,16 @@ textarea.field.code { font: 12.5px/1.5 ui-monospace, Consolas, monospace; resize
 .codeline { display: flex; gap: 10px; align-items: center; }
 .codeline code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 9px 12px; border-radius: 6px; background: rgba(255,255,255,.07); font-size: 12.5px; user-select: text; }
 .set-foot { text-align: center; margin: 24px 0 8px; }
+
+.theme-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.theme-dot { width: 34px; height: 34px; border-radius: 8px; flex: none; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.theme-dot i { display: block; }
+.var-grid { display: grid; grid-template-columns: minmax(0, 1fr) 210px 28px; gap: 8px 10px; align-items: center; max-height: 52vh; overflow-y: auto; margin: 10px 0; padding-right: 4px; }
+.var-grid .field { padding: 7px 10px; }
+.var-grid input[type=color] { width: 100%; height: 34px; border: 0; padding: 0; background: none; cursor: pointer; }
+.var-grid code { font-size: 11.5px; color: var(--faint); }
+.guide code, .guide pre { font: 12px/1.55 ui-monospace, Consolas, monospace; }
+.guide pre { background: rgba(255,255,255,.06); padding: 10px 12px; border-radius: 6px; overflow-x: auto; user-select: text; }
+.guide table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.guide td { padding: 4px 8px 4px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+#modal .dialog.wide { width: min(760px, 92vw); max-width: none; }

@@ -149,7 +149,7 @@ class Api:
             lib.remove_download(Track.from_dict(body["track"]))
         elif path == "settings":
             lib.save_settings(**{k: v for k, v in body.items() if k in ("autoplay", "volume", "video", "videoHeight", "videoSubs", "discordUrl", "discordKey", "discord",
-                                                                            "theme", "accent", "brightness", "plugins")})
+                                                                            "theme", "accent", "brightness", "plugins", "themes")})
         elif path == "video/preview":  # the looping clip under the cover (video mode)
             return self.video.preview(body["track"]) or {}
         elif path == "video/download":
