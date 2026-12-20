@@ -1902,8 +1902,8 @@ function setupSplitters() {
 const Win = (() => {
   let api = null, maxed = false;
   const dpr = () => devicePixelRatio || 1;
-  const MAX_ICON = '<svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z"/></svg>';
-  const RESTORE_ICON = '<svg viewBox="0 0 10 10"><path d="M2.5 2.5h7v7h-7zM.5 7.5V.5h7"/></svg>';
+  const MAX_ICON = '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="2.2"/></svg>';
+  const RESTORE_ICON = '<svg viewBox="0 0 16 16"><rect x="3.5" y="5.5" width="7" height="7" rx="2"/><path d="M6 3.5h4.5a2 2 0 0 1 2 2V10"/></svg>';
   function setMax(m) {
     maxed = m; document.documentElement.classList.toggle("maxed", m);
     $("#wmax").innerHTML = m ? RESTORE_ICON : MAX_ICON; $("#wmax").title = m ? "Restore" : "Maximize";

@@ -27,6 +27,12 @@
     <div class="nav end">
       <button class="round hidden" id="hdiscord" title="Discord bot"></button>
       <button class="round" id="hsettings" title="Settings"></button>
+      <!-- Window buttons: only in the Windows app (it has no title bar of its own). -->
+      <div id="winctl" class="hidden" role="group" aria-label="Window">
+        <button id="wmin" title="Minimize"><svg viewBox="0 0 16 16"><path d="M4 8.5h8"/></svg></button>
+        <button id="wmax" title="Maximize"></button>
+        <button id="wclose" class="close" title="Close"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
+      </div>
     </div>
   </header>
 
@@ -42,12 +48,7 @@
   <footer id="bar" aria-label="Player"></footer>
 </div>
 
-<!-- Window buttons and resize edges: only in the Windows app (it has no title bar of its own). -->
-<div id="winctl" class="hidden">
-  <button id="wmin" title="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg></button>
-  <button id="wmax" title="Maximize"><svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z" /></svg></button>
-  <button id="wclose" class="close" title="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10" /></svg></button>
-</div>
+<!-- Resize edges: only in the Windows app (it has no title bar of its own). -->
 <div id="edges" class="hidden"><i data-e="n"></i><i data-e="s"></i><i data-e="w"></i><i data-e="e"></i><i data-e="nw"></i><i data-e="ne"></i><i data-e="sw"></i><i data-e="se"></i></div>
 
 <div id="dim" aria-hidden="true"></div>

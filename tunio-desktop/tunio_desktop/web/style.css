@@ -104,17 +104,11 @@ html.resizing.row, html.resizing.row * { cursor: row-resize !important; }
 html.resizing iframe, html.resizing img { pointer-events: none; }
 
 /* ------------------------------------------------------------------ window (the Windows app has no title bar: this is it) */
-#winctl { position: fixed; top: 0; right: 0; z-index: 60; display: flex; }
-#winctl button { width: 46px; height: 36px; display: grid; place-items: center; color: var(--text); }
-#winctl button:hover { background: rgba(255,255,255,.1); }
-#winctl button.close:hover { background: #C42B1C; color: #fff; }
-#winctl svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; shape-rendering: crispEdges; }
-html.framed #top .nav.end { margin-right: 132px; }
 #edges i { position: fixed; z-index: 70; }
-#edges [data-e="n"] { top: 0; left: 10px; right: 140px; height: 4px; cursor: ns-resize; }
+#edges [data-e="n"] { top: 0; left: 10px; right: 10px; height: 4px; cursor: ns-resize; }
 #edges [data-e="s"] { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
 #edges [data-e="w"] { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
-#edges [data-e="e"] { right: 0; top: 40px; bottom: 10px; width: 5px; cursor: ew-resize; }
+#edges [data-e="e"] { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
 #edges [data-e="nw"] { left: 0; top: 0; width: 10px; height: 10px; cursor: nwse-resize; }
 #edges [data-e="ne"] { right: 0; top: 0; width: 6px; height: 6px; cursor: nesw-resize; }
 #edges [data-e="sw"] { left: 0; bottom: 0; width: 10px; height: 10px; cursor: nesw-resize; }
@@ -770,3 +764,12 @@ textarea.field.code { font: 12.5px/1.5 ui-monospace, Consolas, monospace; resize
 .guide table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .guide td { padding: 4px 8px 4px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
 #modal .dialog.wide { width: min(760px, 92vw); max-width: none; }
+
+/* Window buttons, inside the top bar like the app's other round buttons (Windows app only). */
+html.framed #top .nav.end { width: auto; min-width: 160px; }
+#winctl:not(.hidden) { display: flex; align-items: center; gap: 2px; margin-left: 6px; padding: 3px; border-radius: 999px; background: var(--c30); }
+#winctl button { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); transition: background .15s, color .15s, transform .12s; }
+#winctl button:hover { background: var(--c30-hi); color: var(--text); }
+#winctl button.close:hover { background: #E5484D; color: #fff; }
+#winctl button:active { transform: scale(.88); }
+#winctl svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
