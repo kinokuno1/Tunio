@@ -36,7 +36,7 @@ async function poll() {
     const s = await api("state");
     for (const e of s.errors || []) toast(e);
     const key = JSON.stringify([s.library, s.offline, s.progress, s.queue]);
-    S.offline = new Set(s.offline); S.progress = s.progress; S.queueInfo = s.queue; S.settings = s.settings;
+    S.offline = new Set(s.offline); S.progress = s.progress; S.queueInfo = s.queue; S.settings = s.settings; Look.apply(S.settings); Plugins.sync(S.settings.plugins);
     S.offlineDir = s.offlineDir; S.engine = s.engine;
     if (!S.loaded) { S.loaded = true; Volume.init(typeof s.settings.volume === "number" ? s.settings.volume : 0.8); }
     if (key !== libKey) { libKey = key; S.lib = s.library; refresh(); }
@@ -320,6 +320,7 @@ function updateTop() {
   $("#hhome").classList.toggle("on", route() === "home");
   $("#hhome").innerHTML = icon(route() === "home" ? "home" : "home_outlined");
   $("#hdiscord").classList.toggle("on", route() === "discord");
+  $("#hdiscord").classList.toggle("hidden", !S.settings.discord);
 }
 
 // ------------------------------------------------------------------ Your Library (sidebar)
@@ -521,27 +522,195 @@ function collectionHtml(r) {
     ${tracks.length ? trackTable("coll", tracks, { playlistId: pl?.id }) : `<div class="panel muted">${empty}</div>`}`;
 }
 
+// ------------------------------------------------------------------ look (theme, accent colour, brightness) and plugins
+const THEMES = [["dark", "Dark"], ["black", "Black"], ["dots", "Dots"]];
+const ACCENTS = ["#7C4DEE", "#1DB954", "#3B82F6", "#E3211B", "#F59E0B", "#EC4899", "#14B8A6"];
+const Look = (() => {
+  let last = "";
+  function apply(s = {}) {
+    const look = { theme: s.theme || "dark", accent: s.accent || "", brightness: typeof s.brightness === "number" ? s.brightness : 1 };
+    const key = JSON.stringify(look);
+    if (key === last) return;
+    last = key;
+    const root = document.documentElement;
+    root.dataset.theme = look.theme;
+    if (look.accent) {
+      root.style.setProperty("--c10", look.accent);
+      root.style.setProperty("--c10-light", `color-mix(in srgb, ${look.accent} 45%, white)`);
+    } else { root.style.removeProperty("--c10"); root.style.removeProperty("--c10-light"); }
+    $("#dim").style.opacity = String(Math.max(0, Math.min(0.6, 1 - look.brightness)));
+    store.set("tunio.look", look);
+  }
+  return { apply };
+})();
+Look.apply(store.get("tunio.look", {}));
+
+/** Plugins, like Spicetify extensions: your own CSS (looks) or JavaScript (behaviour). */
+const Plugins = (() => {
+  const ran = new Set(), songFns = [];
+  let lastSong = null;
+  const tunio = {
+    toast, go,
+    current: () => Player.current(),
+    playPause: () => Player.toggle(), next: () => Player.next(), previous: () => Player.prev(),
+    onSong(fn) { songFns.push(fn); },
+    css(text) { const s = document.createElement("style"); s.textContent = text; document.head.append(s); return s; },
+  };
+  window.tunio = tunio;
+  setInterval(() => {
+    const t = Player.current();
+    if (t?.id !== lastSong) { lastSong = t?.id; if (t) for (const fn of songFns) { try { fn(t); } catch (e) { console.error(e); } } }
+  }, 800);
+  function sync(list = []) {
+    const want = new Set();
+    for (const p of list) {
+      if (!p.on) continue;
+      if (p.kind === "css") {
+        want.add(p.id);
+        let el = document.getElementById("plg-" + p.id);
+        if (!el) { el = document.createElement("style"); el.id = "plg-" + p.id; document.head.append(el); }
+        if (el.textContent !== p.code) el.textContent = p.code;
+      } else if (!ran.has(p.id)) {
+        ran.add(p.id);
+        try { new Function("tunio", p.code)(tunio); } catch (e) { toast(`Plugin “${p.name}” failed: ${e.message}`); }
+      }
+    }
+    document.querySelectorAll("style[id^='plg-']").forEach((el) => { if (!want.has(el.id.slice(4))) el.remove(); });
+    // A script that was turned off or deleted keeps running until the app reloads.
+    if ([...ran].some((id) => !list.some((p) => p.id === id && p.on))) location.reload();
+  }
+  return { sync };
+})();
+const PLUGIN_EXAMPLES = [
+  { name: "Compact song lists", kind: "css", code: ".row-track { height: 44px; }\n.row-track .art { width: 32px; height: 32px; }" },
+  { name: "Hide the lyrics card", kind: "css", code: "#lyslot { display: none !important; }" },
+  { name: "Song change pop-up", kind: "js", code: "tunio.onSong((song) => tunio.toast(`Now playing: ${song.title}`));" },
+];
+
+const ADV = { open: store.get("tunio.advanced", false) };
 function settingsHtml() {
+  const st = S.settings, plugins = st.plugins || [];
+  const row = (title, sub, control) => `<div class="set-row"><div style="flex:1;min-width:0"><h3>${title}</h3>${sub ? `<span class="muted small">${sub}</span>` : ""}</div>${control}</div>`;
+  const sw = (id, on, label) => `<button class="switch ${on ? "on" : ""}" id="${id}" title="${label}" role="switch" aria-checked="${!!on}"></button>`;
+  const bright = Math.round((typeof st.brightness === "number" ? st.brightness : 1) * 100);
   return `<h1 class="title">Settings</h1>
-    <div class="panel"><div class="set-row"><div style="flex:1"><h3>Autoplay</h3><span class="muted small">When 3 or fewer songs are left, add similar songs and load the next song in advance.</span></div>
-      <button class="switch ${S.settings.autoplay ? "on" : ""}" id="autoplay" title="Autoplay" role="switch" aria-checked="${!!S.settings.autoplay}"></button></div></div>
-    <div class="panel"><div class="set-row"><div style="flex:1"><h3>Video mode</h3><span class="muted small">Shows a short looping clip of the music video under the cover, and adds “Download video” to songs (saved in Videos › Tunio).</span></div>
-      <button class="switch ${S.settings.video ? "on" : ""}" id="videomode" title="Video mode" role="switch" aria-checked="${!!S.settings.video}"></button></div>
-      ${S.settings.video ? `<div class="set-row" style="margin-top:14px;gap:12px;flex-wrap:wrap">
-        <label class="muted small">Resolution <select id="vheight" class="sel">${[360, 480, 720, 1080, 1440, 2160].map((h) => `<option value="${h}" ${(S.settings.videoHeight || 720) === h ? "selected" : ""}>${h}p</option>`).join("")}</select></label>
-        <label class="muted small">Subtitles <select id="vsubs" class="sel">${[["", "Off"], ["auto", "Video's language"], ["en", "English"], ["fr", "French"], ["de", "German"], ["es", "Spanish"], ["it", "Italian"], ["pt", "Portuguese"]].map(([v, l]) => `<option value="${v}" ${(S.settings.videoSubs || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <button class="btn" id="openvideos">${icon("folder_open")}Open videos folder</button></div>
-        <p class="muted small" style="margin:10px 0 0">The first video download also gets ffmpeg (about 90 MB, once), which joins the picture and the sound.</p>` : ""}</div>
-    <div class="panel"><h3>Offline songs</h3><p class="muted small">Saved in <b style="color:var(--text)">${esc(S.offlineDir)}</b>. They stay there even if you delete Tunio.</p>
-      <button class="btn" id="openfolder">${icon("folder_open")}Open folder</button></div>
-    <div class="panel"><h3>Playback cache</h3><p class="muted small" id="cachesz">Songs you've played, so replays are instant. The oldest are removed automatically above 1 GB.</p>
-      <button class="btn" id="clearcache">${icon("delete")}Clear cache</button></div>
-    <div class="panel"><h3>Keyboard</h3><p class="muted small" style="line-height:2.1">
+    <h2 class="set-h">Playback</h2>
+    <div class="panel">${row("Autoplay", "When your music ends, keep playing similar songs.", sw("autoplay", st.autoplay, "Autoplay"))}</div>
+
+    <h2 class="set-h">Appearance</h2>
+    <div class="panel set-stack">
+      ${row("Theme", "", `<div class="set-chips">${THEMES.map(([v, l]) => `<button class="chip ${(st.theme || "dark") === v ? "on" : ""}" data-theme-pick="${v}">${l}</button>`).join("")}</div>`)}
+      ${row("Accent colour", "Buttons, switches and highlights.", `<div class="swatches">${ACCENTS.map((c) => `<button class="swatch ${(st.accent || "").toLowerCase() === c.toLowerCase() || (!st.accent && c === ACCENTS[0]) ? "on" : ""}" style="--s:${c}" data-accent="${c}" title="${c}"></button>`).join("")}
+        <label class="swatch custom ${st.accent && !ACCENTS.some((c) => c.toLowerCase() === st.accent.toLowerCase()) ? "on" : ""}" title="Pick any colour" style="--s:${esc(st.accent || "#ffffff")}"><input type="color" id="accentpick" value="${esc(st.accent || "#7C4DEE")}"></label></div>`)}
+      ${row("Brightness", "Dims the whole app, for listening at night.", `<label class="set-range">${icon("light_mode", "i dim-ic")}<input type="range" id="bright" min="40" max="100" value="${bright}"><span class="small muted" id="brightn">${bright}%</span></label>`)}
+    </div>
+
+    <h2 class="set-h">Plugins</h2>
+    <div class="panel"><p class="muted small" style="margin-top:0">Change how Tunio looks or works with small add-ons, like Spicetify. Only add plugins from people you trust.</p>
+      ${plugins.map((p) => `<div class="plugin"><span class="badge">${p.kind === "css" ? "CSS" : "JS"}</span><div class="ellip" style="flex:1"><b>${esc(p.name)}</b></div>
+        <button class="icon-btn" data-plg-edit="${p.id}" title="Edit">${icon("edit")}</button><button class="icon-btn" data-plg-del="${p.id}" title="Remove">${icon("delete")}</button>
+        <button class="switch ${p.on ? "on" : ""}" data-plg-on="${p.id}" role="switch" aria-checked="${!!p.on}" title="On / off"></button></div>`).join("")}
+      <div class="set-chips" style="margin-top:${plugins.length ? 14 : 0}px"><button class="btn" id="plgadd">${icon("add")}Add plugin</button>
+        <label class="btn">${icon("folder_open")}Load file<input type="file" id="plgfile" accept=".css,.js" hidden></label>
+        ${PLUGIN_EXAMPLES.filter((x) => !plugins.some((p) => p.name === x.name)).map((x, i) => `<button class="chip" data-plg-ex="${PLUGIN_EXAMPLES.indexOf(x)}">${icon("add")}${esc(x.name)}</button>`).join("")}</div></div>
+
+    <h2 class="set-h">Storage</h2>
+    <div class="panel set-stack">
+      ${row("Downloads", `Songs you download are saved in <b style="color:var(--text)">${esc(S.offlineDir)}</b>. They stay even if you delete Tunio.`, `<button class="btn" id="openfolder">${icon("folder_open")}Open</button>`)}
+      ${row("Cache", `<span id="cachesz">Songs you've played, so replays start instantly.</span>`, `<button class="btn" id="clearcache">${icon("delete")}Clear</button>`)}
+    </div>
+
+    <h2 class="set-h">Keyboard shortcuts</h2>
+    <div class="panel"><p class="muted small" style="line-height:2.1;margin:0">
       <kbd>Space</kbd> play / pause · <kbd>Ctrl</kbd>+<kbd>→</kbd> next · <kbd>Ctrl</kbd>+<kbd>←</kbd> previous ·
       <kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> volume · <kbd>Ctrl</kbd>+<kbd>K</kbd> search · <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> back / forward ·
-      double-click a song to play it, right-click for more. Media keys work too.</p></div>
-    <div class="panel"><h3>About</h3><p class="muted small">Tunio for Windows. Audio from YouTube, SoundCloud and TikTok through yt-dlp ${esc(S.engine)}.
-      Spotify links are read for song info only and matched to YouTube.</p></div>`;
+      double-click a song to play it, right-click for more.</p></div>
+
+    <button class="adv-line ${ADV.open ? "open" : ""}" id="advtoggle" aria-expanded="${ADV.open}"><span>Advanced settings</span>${icon("expand_more")}</button>
+    ${ADV.open ? `<div class="adv">
+      <div class="panel">${row("Video mode", "Plays a short clip of the music video under the cover, and adds “Download video” to songs (saved in Videos › Tunio).", sw("videomode", st.video, "Video mode"))}
+        ${st.video ? `<div class="set-row" style="margin-top:14px;gap:12px;flex-wrap:wrap">
+          <label class="muted small">Resolution <select id="vheight" class="sel">${[360, 480, 720, 1080, 1440, 2160].map((h) => `<option value="${h}" ${(st.videoHeight || 720) === h ? "selected" : ""}>${h}p</option>`).join("")}</select></label>
+          <label class="muted small">Subtitles <select id="vsubs" class="sel">${[["", "Off"], ["auto", "Video's language"], ["en", "English"], ["fr", "French"], ["de", "German"], ["es", "Spanish"], ["it", "Italian"], ["pt", "Portuguese"]].map(([v, l]) => `<option value="${v}" ${(st.videoSubs || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <button class="btn" id="openvideos">${icon("folder_open")}Open videos folder</button></div>
+          <p class="muted small" style="margin:10px 0 0">The first video download also gets ffmpeg (about 90 MB, once), which joins the picture and the sound.</p>` : ""}</div>
+      <div class="panel">${row("Discord bot mode", "Send songs to your Discord music bot and control it from Tunio. Adds a headphones button at the top and “Play on Discord” to songs.", sw("discordmode", st.discord, "Discord bot mode"))}
+        ${st.discord ? `<div class="set-row" style="margin-top:14px;gap:12px">${st.discordUrl ? `<span class="muted small" style="flex:1">Connected to <b style="color:var(--text)">${esc(st.discordUrl)}</b></span><button class="btn" id="dcopen">${icon("headset")}Open</button><button class="link" id="dcforget">Disconnect</button>`
+          : `<span class="muted small" style="flex:1">Not connected yet. Type <b style="color:var(--text)">/tunio</b> in Discord to get the address and key.</span><button class="btn solid" id="dcopen">Connect</button>`}</div>` : ""}</div>
+      <div class="panel"><h3>Home server</h3><p class="muted small">A Raspberry Pi (or any always-on Linux computer) that keeps every song your phones play, so they start instantly, and hosts Jams. On the Pi, run:</p>
+        <div class="codeline"><code id="hscmd">curl -fsSL https://github.com/kinokuno1/Tunio/releases/download/tunio-latest/install-tunio-server.sh | sudo bash</code><button class="btn" id="hscopy">${icon("content_paste")}Copy</button></div>
+        <p class="muted small" style="margin-bottom:0">Then scan the QR code it shows from Tunio on your phone (Settings › Home server).</p></div>
+      <div class="panel">${row("Engine", `yt-dlp ${esc(S.engine)}. Audio from YouTube, SoundCloud and TikTok. Spotify links are read for song info and played from YouTube.`, "")}</div>
+    </div>` : ""}
+    <p class="muted small set-foot">Tunio for Windows</p>`;
+}
+
+async function saveSetting(k, v, rerender = true) {
+  S.settings[k] = v;
+  await api("settings", { [k]: v });
+  Look.apply(S.settings);
+  if (k === "plugins") Plugins.sync(v);
+  if (rerender) { refresh(); renderNp(); }
+}
+function pluginDialog(p, done) {
+  dialog(`<h3>${p ? "Edit plugin" : "Add plugin"}</h3>
+    <div class="dc-form"><input class="field" id="pname" placeholder="Name" value="${esc(p?.name || "")}">
+    <div class="set-chips">${[["css", "CSS (changes the look)"], ["js", "JavaScript (adds features)"]].map(([v, l]) => `<button class="chip ${(p?.kind || "css") === v ? "on" : ""}" data-kind="${v}">${l}</button>`).join("")}</div>
+    <textarea class="field code" id="pcode" rows="10" spellcheck="false" placeholder="Paste the plugin's code here">${esc(p?.code || "")}</textarea>
+    <span class="muted small">JavaScript plugins get a <code>tunio</code> object: <code>tunio.onSong(fn)</code>, <code>tunio.current()</code>, <code>tunio.toast(text)</code>, <code>tunio.next()</code>, <code>tunio.css(text)</code>.</span></div>
+    <div class="end"><button class="link" data-close>Cancel</button><button class="btn solid" id="ok">Save</button></div>`, (m, close) => {
+    let kind = p?.kind || "css";
+    m.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => { kind = b.dataset.kind; m.querySelectorAll("[data-kind]").forEach((x) => x.classList.toggle("on", x === b)); });
+    $("#pname", m).focus();
+    $("#ok", m).onclick = () => { const name = $("#pname", m).value.trim() || "My plugin", code = $("#pcode", m).value; if (!code.trim()) return; close(); done({ name, kind, code }); };
+  });
+}
+function addPlugin(p) {
+  const list = [...(S.settings.plugins || []), { id: Math.random().toString(36).slice(2, 10), on: true, ...p }];
+  saveSetting("plugins", list);
+  toast(`Added “${p.name}”`);
+}
+function bindSettings() {
+  const st = S.settings;
+  $("#autoplay").onclick = () => saveSetting("autoplay", !st.autoplay);
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.onclick = () => saveSetting("theme", b.dataset.themePick));
+  document.querySelectorAll("[data-accent]").forEach((b) => b.onclick = () => saveSetting("accent", b.dataset.accent === ACCENTS[0] ? "" : b.dataset.accent));
+  const pick = $("#accentpick");
+  pick.oninput = () => { document.documentElement.style.setProperty("--c10", pick.value); pick.parentElement.style.setProperty("--s", pick.value); };
+  pick.onchange = () => saveSetting("accent", pick.value);
+  const br = $("#bright");
+  br.oninput = () => { $("#brightn").textContent = `${br.value}%`; Look.apply({ ...st, brightness: br.value / 100 }); };
+  br.onchange = () => saveSetting("brightness", br.value / 100, false);
+  $("#clearcache").onclick = async () => { await api("cache/clear"); toast("Cache cleared"); };
+  api("cache").then((c) => { const el = $("#cachesz"); if (el) el.textContent = `${(c.bytes / 1048576).toFixed(0)} MB of songs you've played, so replays start instantly. The oldest go first above 1 GB.`; });
+  // plugins
+  const plugins = () => S.settings.plugins || [];
+  $("#plgadd").onclick = () => pluginDialog(null, addPlugin);
+  $("#plgfile").onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    addPlugin({ name: f.name.replace(/\.(css|js)$/i, ""), kind: /\.css$/i.test(f.name) ? "css" : "js", code: await f.text() });
+  };
+  document.querySelectorAll("[data-plg-ex]").forEach((b) => b.onclick = () => addPlugin({ ...PLUGIN_EXAMPLES[+b.dataset.plgEx] }));
+  document.querySelectorAll("[data-plg-on]").forEach((b) => b.onclick = () => saveSetting("plugins", plugins().map((p) => p.id === b.dataset.plgOn ? { ...p, on: !p.on } : p)));
+  document.querySelectorAll("[data-plg-del]").forEach((b) => b.onclick = () => saveSetting("plugins", plugins().filter((p) => p.id !== b.dataset.plgDel)));
+  document.querySelectorAll("[data-plg-edit]").forEach((b) => b.onclick = () => {
+    const p = plugins().find((x) => x.id === b.dataset.plgEdit);
+    pluginDialog(p, (n) => saveSetting("plugins", plugins().map((x) => x.id === p.id ? { ...x, ...n } : x)));
+  });
+  // advanced
+  $("#advtoggle").onclick = () => {
+    ADV.open = !ADV.open; store.set("tunio.advanced", ADV.open); refresh();
+    if (ADV.open) setTimeout(() => $("#advtoggle")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  };
+  if (!ADV.open) return;
+  $("#videomode").onclick = () => saveSetting("video", !st.video);
+  $("#vheight") && ($("#vheight").onchange = (e) => saveSetting("videoHeight", +e.target.value));
+  $("#vsubs") && ($("#vsubs").onchange = (e) => saveSetting("videoSubs", e.target.value));
+  $("#openvideos") && ($("#openvideos").onclick = () => api("video/open-folder"));
+  $("#discordmode").onclick = () => saveSetting("discord", !st.discord);
+  $("#dcopen") && ($("#dcopen").onclick = () => go("discord"));
+  $("#dcforget") && ($("#dcforget").onclick = async () => { await api("settings", { discordUrl: "", discordKey: "" }); S.settings.discordUrl = ""; S.settings.discordKey = ""; DC.st = null; refresh(); });
+  $("#hscopy").onclick = async () => { try { await navigator.clipboard.writeText($("#hscmd").textContent); toast("Copied"); } catch { toast("Select the line and press Ctrl+C"); } };
 }
 
 function bindScreen(r) {
@@ -555,16 +724,7 @@ function bindScreen(r) {
     if (!S.search.q) setTimeout(() => $("#q").focus());
   }
   if (r === "discord") bindDiscord();
-  if (r === "settings") {
-    $("#autoplay").onclick = async () => { await api("settings", { autoplay: !S.settings.autoplay }); S.settings.autoplay = !S.settings.autoplay; refresh(); };
-    $("#clearcache").onclick = async () => { await api("cache/clear"); toast("Cache cleared"); };
-    const setv = async (k, v) => { await api("settings", { [k]: v }); S.settings[k] = v; refresh(); renderNp(); };
-    $("#videomode").onclick = () => setv("video", !S.settings.video);
-    $("#vheight") && ($("#vheight").onchange = (e) => setv("videoHeight", +e.target.value));
-    $("#vsubs") && ($("#vsubs").onchange = (e) => setv("videoSubs", e.target.value));
-    $("#openvideos") && ($("#openvideos").onclick = () => api("video/open-folder"));
-    api("cache").then((c) => { const el = $("#cachesz"); if (el) el.textContent = `${(c.bytes / 1048576).toFixed(1)} MB of songs you've played, so replays are instant. The oldest are removed automatically above 1 GB.`; });
-  }
+  if (r === "settings") bindSettings();
   if (r === "liked" || r === "downloads" || r.startsWith("pl:")) {
     const tracks = collTracks(r), pid = r.startsWith("pl:") ? r.slice(3) : null;
     $("#shuffle")?.addEventListener("click", () => { if (tracks.length) Player.play(tracks, Math.floor(Math.random() * tracks.length), true, r); });
@@ -582,7 +742,7 @@ function bindScreen(r) {
 
 // ------------------------------------------------------------------ Discord: control your Discord music bot (its Tunio remote)
 const DC = { st: null, err: null, guild: store.get("tunio.dcGuild", ""), open: null, list: null, at: 0, edit: false, keys: {} };
-const dcReady = () => !!S.settings.discordUrl;
+const dcReady = () => !!(S.settings.discord && S.settings.discordUrl);
 const dcClean = (m) => String(m).replace(/\*\*|\|\||`/g, "").replace(/<@!?\d+>/g, "someone");
 /** Runs one of the bot's commands (the same code as its slash commands) and shows its answer. */
 async function dcCmd(command, options = {}, quiet = false) {
@@ -619,7 +779,7 @@ function dcAddToPlaylist(t) {
 }
 
 function discordHtml() {
-  const setup = !dcReady() || DC.edit;
+  const setup = !S.settings.discordUrl || DC.edit;
   return `<div id="dc"><h1 class="title">Discord</h1>
     ${setup ? `<div class="panel"><h3>Connect your Discord bot</h3>
       <p class="muted small">In Discord, type <b style="color:var(--text)">/tunio</b>. Your bot answers (only you can see it) with its address and key.
