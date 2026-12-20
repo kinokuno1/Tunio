@@ -1,0 +1,80 @@
+/**
+ * @name Vinyl
+ * @author Tunio
+ * @version 1.0.0
+ * @description Warm charcoal and amber, like a record shop at night. The cover spins like a record while a song plays, the now-playing panel takes the cover's colour, and a thin line shows the song's progress.
+ */
+
+:root {
+  --tunio-bg: #121110;            /* Background */
+  --tunio-surface: #1C1A18;       /* Panels and cards */
+  --tunio-surface-hi: #272421;    /* Hover */
+  --tunio-surface-top: #322E2A;   /* Pressed */
+  --tunio-accent: #F2A93B;        /* Accent (amber) */
+  --tunio-accent-light: #FFD08A;  /* Current lyric and links */
+  --tunio-accent-2: #E4572E;      /* Second accent */
+  --tunio-text: #F5EFE6;          /* Text */
+  --tunio-muted: #B8AE9F;         /* Secondary text */
+  --tunio-faint: #8A8174;         /* Hints */
+  --tunio-line: rgba(245, 239, 230, .08); /* Separator lines */
+  --tunio-radius: 14px;           /* Corner radius */
+  --tunio-font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; /* Font */
+  --tunio-lyrics-bg: #2B241C;     /* Lyrics card */
+  --tunio-liked: #C4622D;         /* Liked songs tile */
+  --tunio-downloads: #5E7A3A;     /* Downloads tile */
+  --tunio-glow: #4A3A22;          /* Glow at the top of pages */
+  --vinyl-spin: 9s;               /* Record spin time (one turn) */
+  --vinyl-tint: 14%;              /* How much the cover colours the now-playing panel */
+}
+
+/* Now-playing panel takes a little of the cover's colour (flat, no gradient). */
+#np .np-sec:first-child {
+  background: color-mix(in srgb, var(--tunio-cover-color) var(--vinyl-tint), var(--tunio-surface));
+  transition: background .8s;
+}
+
+/* The big cover becomes a record: round, with a label hole, and it spins while music plays. */
+.np-cover {
+  border-radius: 50% !important;
+  overflow: hidden;
+  box-shadow: 0 0 0 6px #0B0A09, 0 0 0 7px var(--tunio-line), 0 18px 40px rgba(0, 0, 0, .55);
+  animation: vinyl-spin var(--vinyl-spin) linear infinite;
+  animation-play-state: paused;
+}
+.np-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 9%;
+  height: 9%;
+  border-radius: 50%;
+  background: var(--tunio-bg);
+  box-shadow: 0 0 0 3px var(--tunio-accent);
+  pointer-events: none;
+}
+.np-cover { position: relative; }
+html[data-playing="true"] .np-cover { animation-play-state: running; }
+@keyframes vinyl-spin { to { transform: rotate(1turn); } }
+
+/* Small covers in the player bar spin too. */
+#bar .now .art { border-radius: 50%; animation: vinyl-spin var(--vinyl-spin) linear infinite paused; }
+html[data-playing="true"] #bar .now .art { animation-play-state: running; }
+
+/* A thin amber line on top of the player bar shows how far into the song you are. */
+#bar { position: relative; }
+#bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: calc(var(--tunio-progress) * 100%);
+  background: var(--tunio-accent);
+  border-radius: 0 2px 2px 0;
+  transition: width .25s linear;
+}
+
+/* Calmer hover on cards and rows. */
+.card:hover, .row-track:hover { background: var(--tunio-surface-hi); }
+.card .art { border-radius: 10px; }

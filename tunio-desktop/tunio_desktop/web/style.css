@@ -21,6 +21,10 @@
   --tunio-line: rgba(255, 255, 255, .09);
   --tunio-radius: 10px;
   --tunio-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --tunio-lyrics-bg: #2A2438;
+  --tunio-liked: #5B45B8;
+  --tunio-downloads: #0F6E5C;
+  --tunio-glow: #3A3350;
   /* Live values, updated by Tunio while it plays. */
   --tunio-cover: none;
   --tunio-cover-color: var(--tunio-accent);
@@ -174,7 +178,7 @@ html.maxed #edges { display: none; }
   isolation: isolate; }
 .page { position: relative; padding: 16px clamp(16px, 2.6cqi, 36px) 32px; }
 .header-glow { position: absolute; left: 0; right: 0; top: 0; height: 330px; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tint, #3A3350) 40%, transparent), transparent); }
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tint, var(--tunio-glow)) 40%, transparent), transparent); }
 .header-glow.cover { overflow: hidden; background: none; height: 420px; }
 .header-glow.cover img { position: absolute; inset: -30%; width: 160%; height: 160%; object-fit: cover; filter: blur(80px) saturate(1.3); opacity: .55; }
 .header-glow.cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14,14,18,.25), var(--c60)); }
@@ -427,7 +431,7 @@ kbd { font: 12px/1 inherit; padding: 3px 6px; border-radius: 4px; background: va
 /* card in the Now playing panel (accent-tinted, like the cover colour on Spotify) */
 .ly-card { position: relative; flex: 1; min-height: 0; cursor: pointer; display: flex; flex-direction: column; overflow: hidden;
   --fs: clamp(13px, 6cqi, 26px); --pad: clamp(10px, 5cqi, 20px); padding: calc(var(--pad) * .8) var(--pad) 0;
-  background: #2A2438; }
+  background: var(--tunio-lyrics-bg); }
 .ly-card:hover { filter: brightness(1.08); }
 .ly-card h3 { display: flex; align-items: center; margin: 0 0 calc(var(--pad) * .5); font-size: clamp(12.5px, 4.6cqi, 16px); flex: none; }
 .ly-card h3 svg { width: 18px; height: 18px; opacity: .85; }
