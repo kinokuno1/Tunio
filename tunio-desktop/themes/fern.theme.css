@@ -1,0 +1,24 @@
+/**
+ * @name Fern
+ * @author Tunio
+ * @version 1.0.0
+ * @description A lightweight green theme: only colours, no animations or extra effects.
+ */
+
+:root {
+  --tunio-bg: #0C110E;            /* Background */
+  --tunio-surface: #151C17;       /* Panels and cards */
+  --tunio-surface-hi: #1E2820;    /* Hover */
+  --tunio-surface-top: #27332A;   /* Pressed */
+  --tunio-accent: #3DDC84;        /* Accent */
+  --tunio-accent-light: #A6F0C6;  /* Current lyric and links */
+  --tunio-accent-2: #B8E36B;      /* Second accent */
+  --tunio-text: #EEF5EF;          /* Text */
+  --tunio-muted: #A9B8AC;         /* Secondary text */
+  --tunio-faint: #7C8C80;         /* Hints */
+  --tunio-line: rgba(238, 245, 239, .08); /* Separator lines */
+  --tunio-lyrics-bg: #1A2A1F;     /* Lyrics card */
+  --tunio-liked: #2E8B57;         /* Liked songs tile */
+  --tunio-downloads: #4F7A28;     /* Downloads tile */
+  --tunio-glow: #1F3A28;          /* Glow at the top of pages */
+}
