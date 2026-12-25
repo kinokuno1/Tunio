@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,6 +58,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Snackbar
@@ -204,6 +206,9 @@ private val tabs = listOf(
     Tab(Route.Library, "Library", Icons.Outlined.LibraryMusic, Icons.Rounded.LibraryMusic),
 )
 
+/** Shown when Video mode is on (Settings): the music videos saved on this phone. */
+private val videosTab = Tab(Route.Videos, "Videos", Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary)
+
 @Composable
 private fun App() {
     val stack by Ui.stack.collectAsState()
@@ -255,6 +260,7 @@ private fun App() {
                         Route.Home -> HomeScreen()
                         Route.Search -> SearchScreen()
                         Route.Library -> LibraryScreen()
+                        Route.Videos -> VideosScreen()
                         Route.Settings -> SettingsScreen()
                         Route.SpotifyImport -> SpotifyImportScreen()
                         Route.Liked, Route.Downloads, Route.Recent, is Route.PlaylistPage -> CollectionScreen(r)
@@ -295,6 +301,7 @@ private fun App() {
         ) {
             NowPlayingScreen()
         }
+        VideoPlayerOverlay()
         AddToPlaylistDialog()
 
         // First launch: welcome + home server setup, over everything.
@@ -319,10 +326,13 @@ private fun App() {
 @Composable
 private fun GlassTabBar(backdrop: Backdrop, selected: Route) {
     val shape = RoundedCornerShape(32.dp)
+    val videoMode by ch.tunio.app.engine.VideoMode.on.collectAsState()
+    val tabs = if (videoMode) tabs + videosTab else tabs
+    LaunchedEffect(videoMode) { if (!videoMode && selected == Route.Videos) Ui.tab(Route.Home) }
     val index = tabs.indexOfFirst { it.route == selected }.coerceAtLeast(0)
     BoxWithConstraints(
         Modifier
-            .widthIn(max = 300.dp)
+            .widthIn(max = if (tabs.size > 3) 360.dp else 300.dp)
             .fillMaxWidth()
             .height(64.dp)
             .chromeGlass(backdrop, shape),

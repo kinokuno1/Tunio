@@ -27,6 +27,7 @@ sealed interface Route {
     data object Home : Route
     data object Search : Route
     data object Library : Route
+    data object Videos : Route
     data object Liked : Route
     data object Downloads : Route
     data object Recent : Route

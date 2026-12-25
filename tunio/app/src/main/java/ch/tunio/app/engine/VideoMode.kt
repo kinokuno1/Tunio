@@ -70,8 +70,8 @@ object VideoMode {
                     val st = call("GET", "/api/video/$id") as JsonObject
                     when ((st["state"] as? JsonPrimitive)?.content) {
                         "done" -> {
-                            save("${HomeServer.address}/api/video/$id/file", (st["name"] as? JsonPrimitive)?.content ?: "${t.title}.mp4")
-                            messages.tryEmit("Downloading the video to Movies/Tunio")
+                            save("${HomeServer.address}/api/video/$id/file", (st["name"] as? JsonPrimitive)?.content ?: "${t.title}.mp4", t)
+                            messages.tryEmit("Downloading the video: watch it in the Videos tab")
                             return@launch
                         }
                         "error" -> {
@@ -87,7 +87,7 @@ object VideoMode {
     }
 
     /** Android's own downloader saves it (with a notification) where the gallery and file apps find it. */
-    private fun save(url: String, name: String) {
+    private fun save(url: String, name: String, t: Track) {
         val dm = app.getSystemService(DownloadManager::class.java) ?: return
         val req = DownloadManager.Request(Uri.parse(url))
             .addRequestHeader("Authorization", "Bearer ${HomeServer.password}")
@@ -95,7 +95,7 @@ object VideoMode {
             .setMimeType("video/mp4")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES, "Tunio/${name.replace(Regex("[\\\\/:*?\"<>|]"), " ")}")
-        dm.enqueue(req)
+        OfflineVideos.remember(app, dm.enqueue(req), t)
     }
 
     private fun call(method: String, path: String, body: String? = null) = run {

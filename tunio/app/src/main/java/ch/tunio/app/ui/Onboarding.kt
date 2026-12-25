@@ -144,9 +144,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 @Composable
 private fun ColumnScope.Welcome(next: () -> Unit) {
     Spacer(Modifier.weight(1f))
-    Box(Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).background(Surface30Hi), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.MusicNote, null, tint = TextPrimary, modifier = Modifier.size(44.dp))
-    }
+    androidx.compose.foundation.Image(
+        androidx.compose.ui.res.painterResource(ch.tunio.app.R.drawable.tunio_logo), "Tunio",
+        modifier = Modifier.size(84.dp),
+    )
     Text("Tunio", color = TextPrimary, fontSize = 44.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 22.dp))
     Text("Your music from YouTube, SoundCloud and Spotify, in one place.", color = Muted, fontSize = 19.sp, lineHeight = 25.sp, modifier = Modifier.padding(top = 6.dp))
     Column(Modifier.padding(top = 34.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {

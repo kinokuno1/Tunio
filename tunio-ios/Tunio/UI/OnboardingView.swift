@@ -42,8 +42,8 @@ struct OnboardingView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.c30hi).frame(width: 84, height: 84)
-                .overlay(Image(systemName: "music.note").font(.system(size: 40, weight: .bold)))
+            Image("Logo").resizable().interpolation(.high).frame(width: 84, height: 84)
+                .accessibilityLabel("Tunio")
             Text("Tunio").font(.system(size: 44, weight: .heavy)).padding(.top, 22)
             Text("Your music from YouTube, SoundCloud and Spotify, in one place.").font(.title3).foregroundStyle(Theme.muted).padding(.top, 6)
             VStack(alignment: .leading, spacing: 18) {
