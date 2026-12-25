@@ -237,6 +237,13 @@ private fun App() {
     // Height of the floating bars, so screens can scroll their last items out from under them.
     val chromeHeight = 64.dp + 16.dp + (if (hasPlayer) 68.dp else 0.dp)
 
+    // A video playing full screen: draw only the video, not the app behind it (its animated background and glass
+    // would cost the GPU every frame and make the video stutter).
+    val videoPlaying by ch.tunio.app.engine.OfflineVideos.playing.collectAsState()
+    if (videoPlaying != null) {
+        return
+    }
+
     Box(Modifier.fillMaxSize().background(Bg)) {
         // Everything the floating bars refract: background light + the current screen.
         Box(Modifier.fillMaxSize().layerBackdrop(screenBackdrop)) {

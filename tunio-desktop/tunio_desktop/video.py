@@ -124,7 +124,11 @@ def download(url: str, folder: str, height: int, subs: str, track: dict, on_prog
             on_progress(min(0.99, got / tot))
 
     opts = {
-        "format": f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b",
+        "format": f"bv*[height<={h}]+ba/b[height<={h}]/b",
+        # H.264 first: every phone and PC decodes it in hardware, so it plays smoothly. YouTube's AV1 (its
+        # default pick) is decoded in software on many phones and stutters. Only 1440p/4K, which YouTube
+        # doesn't offer in H.264, fall back to VP9/AV1.
+        "format_sort": [f"res:{h}", "vcodec:h264", "acodec:aac"],
         "merge_output_format": "mp4",
         "outtmpl": os.path.join(folder, name + ".%(ext)s"),
         "noplaylist": True,

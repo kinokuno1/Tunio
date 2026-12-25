@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -170,7 +171,7 @@ private fun VideoCard(v: OfflineVideos.Video, onPlay: () -> Unit, onDelete: () -
     }
 }
 
-/** Full-screen player for an offline video. Music pauses; the phone can turn sideways. */
+/** Full-screen player for an offline video. Music pauses; it follows the phone's rotation setting, plus a rotate button. */
 @Composable
 fun VideoPlayerOverlay() {
     val video by OfflineVideos.playing.collectAsState()
@@ -200,16 +201,15 @@ fun VideoPlayerOverlay() {
         val bars = window?.let { WindowCompat.getInsetsController(it, view) }
         bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars?.hide(WindowInsetsCompat.Type.systemBars())
-        val before = activity?.requestedOrientation
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         onDispose {
-            OfflineVideos.position = player.currentPosition // kept if the phone just rotated
             player.release()
             bars?.show(WindowInsetsCompat.Type.systemBars())
-            if (OfflineVideos.playing.value == null) activity?.requestedOrientation = before ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            // Back to however the phone was (the rotate button only changes it while the video plays).
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
     val close = { OfflineVideos.playing.value = null; OfflineVideos.position = 0 }
+    val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     BackHandler { close() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -226,13 +226,23 @@ fun VideoPlayerOverlay() {
             update = { it.player = player },
             modifier = Modifier.fillMaxSize(),
         )
-        Row(Modifier.statusBarsPadding().padding(12.dp).align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp).align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Rounded.Close, "Close", tint = Color.White,
                 modifier = Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).tap { close() }.padding(10.dp),
             )
             Spacer(Modifier.width(10.dp))
-            Text(v.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(v.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            // Turns the video sideways (or back) by hand: the phone's rotation lock is respected otherwise.
+            Icon(
+                Icons.Rounded.ScreenRotation, if (landscape) "Portrait" else "Landscape", tint = Color.White,
+                modifier = Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).tap {
+                    (context as? Activity)?.requestedOrientation =
+                        if (landscape) ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+                }.padding(10.dp),
+            )
         }
     }
 }
