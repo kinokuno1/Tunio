@@ -48,39 +48,39 @@ import ch.tunio.app.engine.VideoMode
 import kotlinx.coroutines.delay
 
 /** One step of a transfer: what's happening, and how far (null = no percentage yet). */
-private data class Step(val icon: ImageVector, val title: String, val label: String, val progress: Float?, val phase: String)
+private data class TransferStep(val icon: ImageVector, val title: String, val label: String, val progress: Float?, val phase: String)
 
 /** Songs being downloaded right now (offline downloads), as a step. */
 @Composable
-private fun songStep(): Step? {
+private fun songStep(): TransferStep? {
     val q by AudioStore.queue.collectAsState()
     val progress by AudioStore.progress.collectAsState()
     if (q.pending <= 0) return null
     val p = q.currentId?.let { progress[it] }
     val count = if (q.total > 1) "  ·  ${q.done + q.failed + 1} of ${q.total}" else ""
     return if (p == null || p < 0f) {
-        // Step 1: the home server (or the phone) finds the song and gets it ready.
-        Step(Icons.Rounded.MusicNote, q.current ?: "Song", "Getting the song ready$count", null, "making:${q.currentId}")
+        // TransferStep 1: the home server (or the phone) finds the song and gets it ready.
+        TransferStep(Icons.Rounded.MusicNote, q.current ?: "Song", "Getting the song ready$count", null, "making:${q.currentId}")
     } else {
-        // Step 2: the phone downloads it.
-        Step(Icons.Rounded.MusicNote, q.current ?: "Song", "Downloading ${(p * 100).toInt()}%$count", p, "download:${q.currentId}")
+        // TransferStep 2: the phone downloads it.
+        TransferStep(Icons.Rounded.MusicNote, q.current ?: "Song", "Downloading ${(p * 100).toInt()}%$count", p, "download:${q.currentId}")
     }
 }
 
 /** The video being made by the home server, then downloaded by the phone, as a step. */
 @Composable
-private fun videoStep(): Step? {
+private fun videoStep(): TransferStep? {
     val making by VideoMode.making.collectAsState()
     val videos by OfflineVideos.videos.collectAsState()
     making?.let { m ->
-        return Step(
+        return TransferStep(
             Icons.Rounded.Movie, m.title,
             if (m.waiting) "Making the video…" else "Making the video ${(m.progress * 100).toInt()}%",
             if (m.waiting) null else m.progress, "making:${m.title}",
         )
     }
     val d = videos.firstOrNull { !it.done && !it.failed } ?: return null
-    return Step(Icons.Rounded.Movie, d.title, "Downloading the video ${(d.progress * 100).toInt()}%", d.progress, "download:${d.id}")
+    return TransferStep(Icons.Rounded.Movie, d.title, "Downloading the video ${(d.progress * 100).toInt()}%", d.progress, "download:${d.id}")
 }
 
 /** Whether the transfer panel shows anything (for the space the floating bars take). */
@@ -116,7 +116,7 @@ fun TransferBars() {
 }
 
 @Composable
-private fun TransferRow(step: Step) {
+private fun TransferRow(step: TransferStep) {
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
