@@ -176,7 +176,11 @@ private fun VideoCard(v: OfflineVideos.Video, onPlay: () -> Unit, onDelete: () -
 fun VideoPlayerOverlay() {
     val video by OfflineVideos.playing.collectAsState()
     val v = video ?: return
-    val uri = v.uri ?: return
+    val uri = v.uri
+    if (uri == null) { // the file is gone: go back to the list instead of showing an empty screen
+        LaunchedEffect(v.id) { OfflineVideos.playing.value = null }
+        return
+    }
     val context = LocalContext.current
     val view = LocalView.current
     val player = remember(v.id) {
@@ -189,6 +193,12 @@ fun VideoPlayerOverlay() {
                     .build()
             }
             setMediaItem(MediaItem.fromUri(uri))
+            addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    ch.tunio.app.engine.VideoMode.messages.tryEmit("Couldn't play this video: ${error.errorCodeName}")
+                    OfflineVideos.playing.value = null
+                }
+            })
             prepare()
             seekTo(OfflineVideos.position)
             playWhenReady = true

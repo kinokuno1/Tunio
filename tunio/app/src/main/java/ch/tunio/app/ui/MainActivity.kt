@@ -241,6 +241,7 @@ private fun App() {
     // would cost the GPU every frame and make the video stutter).
     val videoPlaying by ch.tunio.app.engine.OfflineVideos.playing.collectAsState()
     if (videoPlaying != null) {
+        VideoPlayerOverlay()
         return
     }
 
@@ -308,7 +309,6 @@ private fun App() {
         ) {
             NowPlayingScreen()
         }
-        VideoPlayerOverlay()
         AddToPlaylistDialog()
 
         // First launch: welcome + home server setup, over everything.
