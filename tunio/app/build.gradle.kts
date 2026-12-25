@@ -27,24 +27,25 @@ android {
         }
     }
 
-    // Same key for every build so a new version installs over the old one without losing the library. The key is
-    // never in the repository: CI writes it from the TUNIO_KEYSTORE_B64 secret (password: TUNIO_KEYSTORE_PASSWORD).
-    // Without it (e.g. a fork), builds are signed with a throwaway debug key: they work, but don't update a copy
-    // signed with the real key.
-    val keystore = file(System.getenv("TUNIO_KEYSTORE") ?: "release.keystore")
+    // Same key for every build, so a new version installs over the old one without losing the library.
+    // It is the key Tunio was first released with (debug.keystore, in the repository): phones that installed
+    // those versions keep updating normally.
     signingConfigs {
         create("shared") {
-            storeFile = keystore
-            storePassword = System.getenv("TUNIO_KEYSTORE_PASSWORD") ?: ""
-            keyAlias = System.getenv("TUNIO_KEY_ALIAS") ?: "tunio"
-            keyPassword = System.getenv("TUNIO_KEYSTORE_PASSWORD") ?: ""
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("shared")
+        }
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName(if (keystore.exists()) "shared" else "debug")
+            signingConfig = signingConfigs.getByName("shared")
         }
     }
 
