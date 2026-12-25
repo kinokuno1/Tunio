@@ -24,5 +24,6 @@ class TunioApp : Application() {
         ch.tunio.app.engine.WordSync.init(this)
         HomeServer.init(this)
         Engine.start(this)
+        ch.tunio.app.engine.VideoMode.resume() // videos that were still being made when Tunio was closed
     }
 }

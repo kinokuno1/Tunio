@@ -46,6 +46,7 @@ object VideoMode {
         on.value = prefs.getBoolean("on", false)
         height.value = prefs.getInt("height", 720)
         subs.value = prefs.getString("subs", "") ?: ""
+        loadPending()
     }
 
     fun set(on: Boolean? = null, height: Int? = null, subs: String? = null) {
@@ -55,41 +56,116 @@ object VideoMode {
         prefs.edit().putBoolean("on", this.on.value).putInt("height", this.height.value).putString("subs", this.subs.value).apply()
     }
 
+    /**
+     * Videos waiting to be made (kept on disk, so they survive the app being closed). One is made at a time, in
+     * [VideoService] so it keeps going in the background, and network drops only pause it, they never end it.
+     */
+    private data class Pending(val track: Track, val height: Int, val subs: String, val jobId: String? = null)
+    val pendingCount = MutableStateFlow(0)
+    private val pending = mutableListOf<Pending>()
+    private var worker: kotlinx.coroutines.Job? = null
+
+    private fun savePending() {
+        val arr = org.json.JSONArray()
+        synchronized(pending) {
+            pending.forEach {
+                arr.put(org.json.JSONObject()
+                    .put("track", Parsing.json.encodeToString(Track.serializer(), it.track))
+                    .put("height", it.height).put("subs", it.subs).put("job", it.jobId ?: ""))
+            }
+            pendingCount.value = pending.size
+        }
+        prefs.edit().putString("pending", arr.toString()).apply()
+    }
+
+    private fun loadPending() {
+        val arr = runCatching { org.json.JSONArray(prefs.getString("pending", "[]")) }.getOrNull() ?: return
+        synchronized(pending) {
+            pending.clear()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val t = runCatching { Parsing.json.decodeFromString(Track.serializer(), o.getString("track")) }.getOrNull() ?: continue
+                pending += Pending(t, o.optInt("height", 720), o.optString("subs"), o.optString("job").ifBlank { null })
+            }
+            pendingCount.value = pending.size
+        }
+    }
+
     fun download(t: Track) {
         if (!HomeServer.configured) {
             messages.tryEmit("Video downloads go through your home server: set it up in Settings.")
             return
         }
-        scope.launch {
+        synchronized(pending) {
+            if (pending.any { it.track.id == t.id }) return
+            pending += Pending(t, height.value, subs.value)
+        }
+        savePending()
+        messages.tryEmit("The video of \"${t.title}\" will download in the background")
+        resume()
+    }
+
+    /** Starts (or continues after a restart) making the waiting videos. */
+    fun resume() {
+        if (pendingCount.value == 0 || worker?.isActive == true) return
+        VideoService.start(app)
+        worker = scope.launch {
+            while (true) {
+                val next = synchronized(pending) { pending.firstOrNull() } ?: break
+                val ok = runCatching { make(next) }
+                ok.exceptionOrNull()?.let { if (it !is kotlinx.coroutines.CancellationException) messages.tryEmit("Couldn't make the video: ${it.message}") }
+                synchronized(pending) { pending.removeAll { it.track.id == next.track.id } }
+                savePending()
+                making.value = null
+            }
+        }
+    }
+
+    /** Thrown for answers that won't get better by retrying (the server said no). */
+    private class Refused(msg: String) : Exception(msg)
+
+    /** Runs [block] until it works; network problems (Wi-Fi drop, server restarting) just wait and try again. */
+    private suspend fun <T> retrying(block: () -> T): T {
+        var wait = 2_000L
+        while (true) {
             try {
-                making.value = Making(t.title, t.thumbnail, 0f, waiting = true)
+                return block()
+            } catch (e: Refused) {
+                throw e
+            } catch (e: java.io.IOException) {
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(30_000L)
+            }
+        }
+    }
+
+    private suspend fun make(job: Pending) {
+        val t = job.track
+        var id = job.jobId
+        making.value = Making(t.title, t.thumbnail, 0f, waiting = true)
+        while (true) {
+            if (id == null) {
                 val body = buildJsonObject {
                     put("track", Parsing.json.encodeToJsonElement(Track.serializer(), t))
-                    put("height", height.value)
-                    put("subs", subs.value)
+                    put("height", job.height)
+                    put("subs", job.subs)
                 }
-                val id = ((call("POST", "/api/video", body.toString()) as JsonObject)["id"] as JsonPrimitive).content
-                while (true) { // the server downloads and joins it; this can take a minute
-                    delay(2500)
-                    val st = call("GET", "/api/video/$id") as JsonObject
-                    val state = (st["state"] as? JsonPrimitive)?.content
-                    val p = (st["progress"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: 0f
-                    making.value = Making(t.title, t.thumbnail, p.coerceIn(0f, 1f), waiting = state == "waiting" || state == "tools")
-                    when ((st["state"] as? JsonPrimitive)?.content) {
-                        "done" -> {
-                            save("${HomeServer.address}/api/video/$id/file", (st["name"] as? JsonPrimitive)?.content ?: "${t.title}.mp4", t)
-                            return@launch
-                        }
-                        "error" -> {
-                            messages.tryEmit("Couldn't make the video: ${(st["error"] as? JsonPrimitive)?.content}")
-                            return@launch
-                        }
-                    }
+                id = ((retrying { call("POST", "/api/video", body.toString()) } as JsonObject)["id"] as JsonPrimitive).content
+                synchronized(pending) { pending.replaceAll { if (it.track.id == t.id) it.copy(jobId = id) else it } }
+                savePending()
+            }
+            delay(2500)
+            val st = retrying { call("GET", "/api/video/$id", allowMissing = true) } as JsonObject
+            if (st["missing"] != null) { id = null; continue } // the server restarted and forgot it: ask again
+            val state = (st["state"] as? JsonPrimitive)?.content
+            val p = (st["progress"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: 0f
+            making.value = Making(t.title, t.thumbnail, p.coerceIn(0f, 1f), waiting = state == "waiting" || state == "tools")
+            when (state) {
+                "done" -> {
+                    save("${HomeServer.address}/api/video/$id/file", (st["name"] as? JsonPrimitive)?.content ?: "${t.title}.mp4", t)
+                    return
                 }
-            } catch (e: Throwable) {
-                messages.tryEmit("Couldn't make the video: ${e.message ?: "the home server didn't answer"}")
-            } finally {
-                making.value = null
+                "error" -> throw Refused((st["error"] as? JsonPrimitive)?.content ?: "the server couldn't make it")
             }
         }
     }
@@ -106,7 +182,7 @@ object VideoMode {
         OfflineVideos.remember(app, dm.enqueue(req), t)
     }
 
-    private fun call(method: String, path: String, body: String? = null) = run {
+    private fun call(method: String, path: String, body: String? = null, allowMissing: Boolean = false): kotlinx.serialization.json.JsonElement {
         val c = URL(HomeServer.address + path).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 10_000
@@ -118,10 +194,14 @@ object VideoMode {
                 c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toByteArray()) }
             }
-            val text = (if (c.responseCode in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
-            if (c.responseCode == 404 && path == "/api/video") throw IllegalStateException("update your home server (install command) for videos")
-            if (c.responseCode !in 200..299) throw IllegalStateException("the home server answered ${c.responseCode}")
-            Parsing.json.parseToJsonElement(text)
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+            if (code == 404 && path == "/api/video") throw Refused("update your home server (install command) for videos")
+            if (code == 404 && allowMissing) return buildJsonObject { put("missing", true) }
+            if (code == 401) throw Refused("wrong home server password")
+            if (code >= 500 || code == 429) throw java.io.IOException("the home server answered $code") // try again later
+            if (code !in 200..299) throw Refused("the home server answered $code")
+            return Parsing.json.parseToJsonElement(text)
         } finally {
             c.disconnect()
         }

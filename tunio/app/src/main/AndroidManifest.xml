@@ -74,6 +74,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Keeps video making going in the background until it's done. -->
+        <service
+            android:name=".engine.VideoService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <service
             android:name=".player.PlaybackService"
             android:exported="true"
