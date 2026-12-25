@@ -26,7 +26,12 @@ jobs:
       - name: Signing key (from the repository's secrets, never stored in the code)
         env:
           KEY_B64: ${{ secrets.TUNIO_KEYSTORE_B64 }}
-        run: if [ -n "$KEY_B64" ]; then echo "$KEY_B64" | base64 -d > app/release.keystore; else echo "No signing key secret: using a debug key"; fi
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > app/release.keystore
+          else
+            echo "No signing key secret, so the APK is signed with a debug key"
+          fi
       - name: Test and build
         env:
           TUNIO_KEYSTORE_PASSWORD: ${{ secrets.TUNIO_KEYSTORE_PASSWORD }}
