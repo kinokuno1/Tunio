@@ -160,7 +160,7 @@ object AudioStore {
     }
 
     /** Progress of the offline download queue (what the notification shows). */
-    data class Queue(val total: Int = 0, val done: Int = 0, val failed: Int = 0, val current: String? = null) {
+    data class Queue(val total: Int = 0, val done: Int = 0, val failed: Int = 0, val current: String? = null, val currentId: String? = null) {
         val pending: Int get() = total - done - failed
     }
 
@@ -186,7 +186,7 @@ object AudioStore {
         fresh.forEach { t ->
             scope.launch {
                 limiter.withPermit {
-                    queue.update { it.copy(current = t.title) }
+                    queue.update { it.copy(current = t.title, currentId = t.id) }
                     val result = runCatching { download(t) }
                     synchronized(queued) { queued.remove(t.id) }
                     queue.update { if (result.isSuccess) it.copy(done = it.done + 1) else it.copy(failed = it.failed + 1) }

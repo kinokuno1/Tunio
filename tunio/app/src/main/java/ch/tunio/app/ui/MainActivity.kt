@@ -235,7 +235,7 @@ private fun App() {
     BackHandler(enabled = onboarded && !scanning && !jamOpen && (playerOpen || stack.size > 1 || route != Route.Home)) { Ui.back() }
 
     // Height of the floating bars, so screens can scroll their last items out from under them.
-    val chromeHeight = 64.dp + 16.dp + (if (hasPlayer) 68.dp else 0.dp)
+    val chromeHeight = 64.dp + 16.dp + (if (hasPlayer) 68.dp else 0.dp) + 62.dp * transferRows()
 
     // A video playing full screen: draw only the video, not the app behind it (its animated background and glass
     // would cost the GPU every frame and make the video stutter).
@@ -296,6 +296,7 @@ private fun App() {
                     modifier = Modifier.border(1.dp, Glass.rim, RoundedCornerShape(20.dp)),
                 )
             }
+            TransferBars()
             JamBar()
             MiniPlayer(screenBackdrop)
             if (hasPlayer) Spacer(Modifier.height(8.dp))

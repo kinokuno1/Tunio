@@ -31,6 +31,10 @@ object VideoMode {
     val subs = MutableStateFlow("")
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
+    /** The video the home server is making now (step 1 of 2; step 2 is the phone downloading it). */
+    data class Making(val title: String, val thumbnail: String?, val progress: Float, val waiting: Boolean)
+    val making = MutableStateFlow<Making?>(null)
+
     val heights = listOf(360, 480, 720, 1080, 1440, 2160)
     val subtitleChoices = listOf("" to "Off", "auto" to "Video's language", "en" to "English", "fr" to "French",
         "de" to "German", "es" to "Spanish", "it" to "Italian", "pt" to "Portuguese")
@@ -58,7 +62,7 @@ object VideoMode {
         }
         scope.launch {
             try {
-                messages.tryEmit("Making the video of \"${t.title}\" (${height.value}p)…")
+                making.value = Making(t.title, t.thumbnail, 0f, waiting = true)
                 val body = buildJsonObject {
                     put("track", Parsing.json.encodeToJsonElement(Track.serializer(), t))
                     put("height", height.value)
@@ -68,10 +72,12 @@ object VideoMode {
                 while (true) { // the server downloads and joins it; this can take a minute
                     delay(2500)
                     val st = call("GET", "/api/video/$id") as JsonObject
+                    val state = (st["state"] as? JsonPrimitive)?.content
+                    val p = (st["progress"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: 0f
+                    making.value = Making(t.title, t.thumbnail, p.coerceIn(0f, 1f), waiting = state == "waiting" || state == "tools")
                     when ((st["state"] as? JsonPrimitive)?.content) {
                         "done" -> {
                             save("${HomeServer.address}/api/video/$id/file", (st["name"] as? JsonPrimitive)?.content ?: "${t.title}.mp4", t)
-                            messages.tryEmit("Downloading the video: watch it in the Videos tab")
                             return@launch
                         }
                         "error" -> {
@@ -82,6 +88,8 @@ object VideoMode {
                 }
             } catch (e: Throwable) {
                 messages.tryEmit("Couldn't make the video: ${e.message ?: "the home server didn't answer"}")
+            } finally {
+                making.value = null
             }
         }
     }
