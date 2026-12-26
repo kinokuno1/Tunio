@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: ch.tunio
   deploymentTarget:
     iOS: "17.0"
+    macOS: "15.0"
   createIntermediateGroups: true
 packages:
   YouTubeKit:
@@ -32,3 +33,32 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+  # Tunio for Mac: native SwiftUI, sharing the iPhone app's engine, player and library.
+  TunioMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Tunio/Core
+      - path: Tunio/Engine
+      - path: Tunio/Player
+      - path: TunioMac
+    scheme: {}
+    dependencies:
+      - package: YouTubeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.tunio.mac
+        PRODUCT_NAME: Tunio
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: TunioMac/Info.plist
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ARCHS: "arm64 x86_64"
+        ONLY_ACTIVE_ARCH: NO

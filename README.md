@@ -128,9 +128,9 @@ Tunio is sideloaded with your own Apple ID (free) using [iloader](https://iloade
 2. If Windows says *"Windows protected your PC"*, click **More info › Run anyway** (the app isn't code-signed).
 
 ### Mac
-1. Download **`Tunio-mac-arm64.zip`** (Apple M1 and newer) or **`Tunio-mac-intel.zip`** (older Intel Macs). Not sure? Apple menu › About This Mac: "Apple M…" means arm64.
+1. Download **`Tunio-mac.zip`**: one app for every Mac (Apple Silicon and Intel), macOS 15 or newer. Native SwiftUI, with Liquid Glass on macOS 26.
 2. Unzip it and drag **Tunio** to **Applications**.
-3. The first time, **right-click Tunio › Open › Open** (the app isn't signed by Apple). If macOS still refuses, go to **System Settings › Privacy & Security** and click **Open Anyway**.
+3. The first time macOS says it can't check the app (it isn't signed by Apple): open **System Settings › Privacy & Security** and click **Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/Tunio.app` in Terminal.
 
 ## 🏠 Home server
 

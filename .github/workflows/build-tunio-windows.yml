@@ -83,6 +83,6 @@ jobs:
             **Android:** download **Tunio-arm64.apk** (almost every phone since 2017). If it won't install, use Tunio-universal.apk.
             **iPhone / iPad:** download **Tunio.ipa** and install it with iloader (guide: tunio-ios/README.md).
             **Windows 10/11:** download **Tunio.exe** and double-click it. Windows may say "Windows protected your PC" because the app isn't signed: click *More info*, then *Run anyway*.
-            **Mac:** download **Tunio-mac-arm64.zip** (Apple M1 and newer) or **Tunio-mac-intel.zip** (older Intel Macs), unzip it and drag Tunio to Applications. The first time, right-click it › Open (it isn't signed by Apple).
+            **Mac:** download **Tunio-mac.zip** (every Mac, Apple Silicon and Intel, macOS 15 or newer), unzip it and drag Tunio to Applications. The first time, open System Settings › Privacy & Security › Open Anyway (it isn't signed by Apple).
             **Home server (Raspberry Pi):** on the Pi, run `curl -fsSL https://github.com/kinokuno1/Claude-allowed/releases/download/tunio-latest/install-tunio-server.sh | sudo bash` (setup guide: tunio-desktop/server/README.md).
           files: tunio-desktop/dist/Tunio.exe

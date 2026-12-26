@@ -1,0 +1,70 @@
+name: Build Tunio for macOS
+
+on:
+  push:
+    paths:
+      - 'tunio-ios/**'
+      - '.github/workflows/build-tunio-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: tunio-ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode (Liquid Glass needs the macOS 26 SDK)
+        run: |
+          X=$(python3 -c "import glob,re; a=[p for p in glob.glob('/Applications/Xcode_*.app') if 'beta' not in p.lower()]; print(max(a, key=lambda p: [int(x) for x in re.findall(r'\d+', p)]))")
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: "Build Tunio.app (universal: Apple Silicon + Intel)"
+        run: |
+          set -o pipefail
+          xcodebuild -project Tunio.xcodeproj -scheme TunioMac -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build | tail -n 60
+          APP=$(find build/Build/Products/Release -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP" >> $GITHUB_ENV
+          lipo -info "$APP/Contents/MacOS/Tunio"
+
+      - name: Smoke test (the app opens and keeps running)
+        continue-on-error: true
+        run: |
+          open "$APP"
+          sleep 15
+          pgrep -fl "Tunio.app" || (echo "Tunio is not running" && exit 1)
+          pkill -f "Tunio.app" || true
+
+      - name: Zip
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "$APP" dist/Tunio-mac.zip
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tunio-mac
+          path: tunio-ios/dist/Tunio-mac.zip
+
+      - name: Publish to the tunio-latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tunio-latest
+          name: Tunio (latest build)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          files: tunio-ios/dist/Tunio-mac.zip

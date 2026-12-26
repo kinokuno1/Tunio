@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(UIKit)
 import UIKit
+#endif
 
 struct JamTrack: Codable, Identifiable, Hashable {
     var qid: String
@@ -91,7 +93,7 @@ final class Jam: ObservableObject {
     var link: String { state.map { "\(server)/jam/\($0.id)" } ?? "" }
 
     var myName: String {
-        get { UserDefaults.standard.string(forKey: "jam.name") ?? UIDevice.current.name }
+        get { UserDefaults.standard.string(forKey: "jam.name") ?? Self.deviceName }
         set { UserDefaults.standard.set(String(newValue.trimmingCharacters(in: .whitespaces).prefix(40)), forKey: "jam.name") }
     }
 
@@ -359,4 +361,16 @@ struct JamHTTPError: LocalizedError {
     var code: Int
     var message: String
     var errorDescription: String? { message }
+}
+
+
+extension Jam {
+    /// This device's name ("Paul's iPhone", "Paul's MacBook").
+    static var deviceName: String {
+        #if os(iOS)
+        return UIDevice.current.name
+        #else
+        return Host.current().localizedName ?? "Mac"
+        #endif
+    }
 }

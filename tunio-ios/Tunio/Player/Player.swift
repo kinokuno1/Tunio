@@ -1,7 +1,13 @@
 import AVFoundation
 import Combine
 import MediaPlayer
+#if canImport(UIKit)
 import UIKit
+typealias PlatformImage = UIImage
+#else
+import AppKit
+typealias PlatformImage = NSImage
+#endif
 
 /// Playback position, kept apart from Player so only the views that show it redraw 4 times a second.
 @MainActor
@@ -39,6 +45,19 @@ final class Player: ObservableObject {
 
     private let player = AVPlayer()
     /// Exact position right now (word-by-word lyrics read it every frame).
+    /// The audio session only exists on iPhone; on the Mac there's nothing to activate.
+    static func activateSession() {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+    }
+
+    /// Tunio's own volume (0...1), used by the Mac app's volume slider.
+    var volume: Float {
+        get { player.volume }
+        set { player.volume = newValue; objectWillChange.send() }
+    }
+
     var currentTime: Double { let t = player.currentTime().seconds; return t.isFinite ? t : 0 }
     private var original: [Track]?
     private var loadTask: Task<Void, Never>?
@@ -51,7 +70,9 @@ final class Player: ObservableObject {
 
     private init() {
         player.automaticallyWaitsToMinimizeStalling = true
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
+        #endif
         player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
             MainActor.assumeIsolated {
                 Clock.shared.time = t.seconds.isFinite ? t.seconds : 0
@@ -68,12 +89,14 @@ final class Player: ObservableObject {
             }
         })
         setUpRemoteCommands()
+        #if os(iOS)
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .ended,
                   let opts = n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
                   AVAudioSession.InterruptionOptions(rawValue: opts).contains(.shouldResume) else { return }
             MainActor.assumeIsolated { self?.player.play() }
         }
+        #endif
     }
 
     // MARK: queue
@@ -142,7 +165,7 @@ final class Player: ObservableObject {
         if let s = Jam.shared.state { return Jam.shared.setPlaying(!s.playing) }
         guard current != nil, !isLoading else { return }
         if player.currentItem == nil { return load(index) }
-        try? AVAudioSession.sharedInstance().setActive(true)
+        Self.activateSession()
         if player.timeControlStatus == .paused { player.play() } else { player.pause() }
     }
 
@@ -276,7 +299,7 @@ final class Player: ObservableObject {
                     item = AVPlayerItem(asset: asset); self.fromHomeServer = !headers.isEmpty
                 }
                 self.watch(item, track: matched)
-                try? AVAudioSession.sharedInstance().setActive(true)
+                Self.activateSession()
                 self.player.replaceCurrentItem(with: item)
                 if startAt > 0.5 { _ = await self.player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) }
                 if let s = Jam.shared.state, !s.playing { self.player.pause() } else { self.player.play() }
@@ -379,7 +402,7 @@ final class Player: ObservableObject {
                 player.seek(to: CMTime(seconds: expected, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             }
             if !isLoading {
-                if new.playing, player.timeControlStatus == .paused { try? AVAudioSession.sharedInstance().setActive(true); player.play() }
+                if new.playing, player.timeControlStatus == .paused { Self.activateSession(); player.play() }
                 if !new.playing, player.timeControlStatus != .paused { player.pause() }
             }
         } else {
@@ -448,7 +471,7 @@ final class Player: ObservableObject {
         if artworkFor != t.id, let u = t.thumbnailURL {
             artworkFor = t.id
             Task {
-                guard let data = try? await Net.get(u), let img = UIImage(data: data), self.current?.id == t.id else { return }
+                guard let data = try? await Net.get(u), let img = PlatformImage(data: data), self.current?.id == t.id else { return }
                 let art = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
                 var i = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
                 i[MPMediaItemPropertyArtwork] = art
