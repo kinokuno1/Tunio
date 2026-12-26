@@ -354,8 +354,9 @@ def _spotify_public(kind: str, sid: str) -> TrackList:
         t = Track(core.make_id("SPOTIFY", sid), "SPOTIFY", o.get("title") or "Spotify song", "", 0, o.get("thumbnail_url"), page)
         return TrackList(None, [t], sourceUrl=page)
     raise RuntimeError(
-        "Couldn't read this Spotify playlist. If it's private: make it public in Spotify, or in the Spotify app "
-        "select its songs (Ctrl+A), copy (Ctrl+C) and paste them here."
+        "Couldn't read this Spotify playlist. Mixes Spotify makes for you (Daily Mix, Discover Weekly, Release Radar…) "
+        "and private playlists only open with your account: in the Spotify app, select the songs (Ctrl+A or ⌘A), "
+        "copy them (Ctrl+C or ⌘C) and paste them here."
     )
 
 

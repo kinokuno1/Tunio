@@ -32,7 +32,7 @@ enum Spotify {
         guard let jsonText = SoundCloud.matches(#"<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)</script>"#, in: html, group: 1).first,
               let obj = try? JSONSerialization.jsonObject(with: Data(jsonText.utf8)) else {
             if kind == "track" { return TrackList(title: nil, tracks: [try await oembedTrack(id)], sourceUrl: page) }
-            throw TunioError("Couldn't read this Spotify \(kind). If it's private, make it public in Spotify.")
+            throw TunioError("Couldn't read this Spotify \(kind). Mixes Spotify makes for you (Daily Mix, Discover Weekly, Release Radar…) and private playlists only open with your account: make it public, or add its songs to a playlist of yours.")
         }
         let root = J(obj)
         var entity = root["props"]["pageProps"]["state"]["data"]["entity"]

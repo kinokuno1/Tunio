@@ -35,12 +35,21 @@ struct PlayerBar: View {
                     small("backward.fill", help: "Previous") { player.previous() }
                     Button { player.toggle() } label: {
                         ZStack {
-                            Circle().fill(MacTheme.text)
-                            if player.isLoading { ProgressView().controlSize(.small).tint(.black) }
-                            else { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.black)
-                                    .contentTransition(.symbolEffect(.replace)) }
+                            Circle().fill(Color.white)
+                            if player.isLoading {
+                                ProgressView().controlSize(.small).tint(Color(white: 0.08))
+                            } else {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(Color(white: 0.08))
+                                    .offset(x: player.isPlaying ? 0 : 1.5) // a play triangle looks centred a bit to the right
+                            }
                         }
                         .frame(width: 38, height: 38)
+                        // Drawn as one flat layer: inside Liquid Glass, macOS otherwise restyles the symbol's colour
+                        // to match the glass, and it vanished into the white circle.
+                        .compositingGroup()
+                        .environment(\.colorScheme, .light)
                     }
                     .buttonStyle(PressStyle()).disabled(player.current == nil)
                     small("forward.fill", help: "Next") { player.next() }
