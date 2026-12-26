@@ -127,6 +127,11 @@ Tunio is sideloaded with your own Apple ID (free) using [iloader](https://iloade
 1. Download **`Tunio.exe`** and double-click it — no installer.
 2. If Windows says *"Windows protected your PC"*, click **More info › Run anyway** (the app isn't code-signed).
 
+### Mac
+1. Download **`Tunio-mac-arm64.zip`** (Apple M1 and newer) or **`Tunio-mac-intel.zip`** (older Intel Macs). Not sure? Apple menu › About This Mac: "Apple M…" means arm64.
+2. Unzip it and drag **Tunio** to **Applications**.
+3. The first time, **right-click Tunio › Open › Open** (the app isn't signed by Apple). If macOS still refuses, go to **System Settings › Privacy & Security** and click **Open Anyway**.
+
 ## 🏠 Home server
 
 Optional, but it makes everything faster: run it on a Raspberry Pi (or any always-on Linux computer).
