@@ -186,9 +186,10 @@ public sealed class MainWindow : Window
         _nav.IsSettingsVisible = true;
         _nav.OpenPaneLength = 250;
         _nav.IsTitleBarAutoPaddingEnabled = false;
+        _nav.Loaded += (_, _) => SelectNav();
         _nav.SelectionChanged += (_, a) =>
         {
-            if (a.IsSettingsSelected) { Navigate("settings"); return; }
+            if (a.IsSettingsSelected) { if (_page != "settings") Navigate("settings"); return; }
             if (a.SelectedItem is NavigationViewItem { Tag: string tag } && tag != _page) Navigate(tag);
         };
         var body = new Grid();
@@ -248,6 +249,8 @@ public sealed class MainWindow : Window
 
     private void SelectNav()
     {
+        // NavigationView throws if an item is selected before it's on screen: wait for it to load.
+        if (!_nav.IsLoaded) return;
         var key = _page.StartsWith("search") ? "search" : _page;
         if (key == "settings") { _nav.SelectedItem = _nav.SettingsItem; return; }
         _nav.SelectedItem = _nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (i.Tag as string) == key);
