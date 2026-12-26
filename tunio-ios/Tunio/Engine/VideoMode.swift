@@ -43,12 +43,12 @@ final class VideoMode: ObservableObject {
     }
     @Published private(set) var saved: [Saved] = []
 
-    static var folder: URL {
+    nonisolated static var folder: URL {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Videos")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
-    private static var savedIndex: URL { folder.appendingPathComponent(".tunio-videos.json") }
+    nonisolated private static var savedIndex: URL { folder.appendingPathComponent(".tunio-videos.json") }
 
     private struct Job: Codable { var track: Track; var height: Int; var subs: String; var serverId: String? }
     private var jobs: [Job] = []
