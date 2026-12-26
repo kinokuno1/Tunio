@@ -1,4 +1,4 @@
-"""Entry point: starts the local server and opens Tunio in its own window (Microsoft Edge WebView2).
+"""Entry point: starts the local server and opens Tunio in its own window (WebView2 on Windows, WebKit on macOS).
 
 The window has no Windows title bar: Tunio's own top bar is the title bar (like Spotify). The page drags,
 resizes, minimizes, maximizes and closes the window through WindowApi below."""
@@ -210,6 +210,8 @@ def main():
                 time.sleep(3600)
         except KeyboardInterrupt:
             return
+    if sys.platform == "darwin":
+        return _main_mac(url, httpd)
     # A music player must be able to start sound by itself: WebView2 otherwise only lets audio start within a
     # few seconds of a click, so a song that takes longer to look up stays paused.
     args = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")
@@ -235,6 +237,33 @@ def main():
     window.events.minimized += lambda: api._show_mini()
     window.events.restored += lambda: api._hide_mini()
     webview.start(private_mode=False, storage_path=os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Tunio", "webview"))
+    httpd.shutdown()
+
+
+def _main_mac(url: str, httpd):
+    """macOS: a normal Mac window (traffic-light buttons, dark title bar that blends with Tunio). The custom
+    window buttons and the mini player are Windows-only, so the page doesn't show them here."""
+    import webview
+
+    window = webview.create_window(TITLE, url, width=1320, height=840, min_size=(820, 600), background_color="#0E0E12")
+
+    def dark_title_bar():
+        try:
+            import AppKit
+            from PyObjCTools import AppHelper
+
+            def apply():
+                ns = window.native
+                ns.setAppearance_(AppKit.NSAppearance.appearanceNamed_("NSAppearanceNameDarkAqua"))
+                ns.setTitlebarAppearsTransparent_(True)
+                ns.setBackgroundColor_(AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(14 / 255, 14 / 255, 18 / 255, 1.0))
+            AppHelper.callAfter(apply)
+        except Exception as e:  # noqa: BLE001 - only looks
+            print("title bar:", e, file=sys.stderr)
+
+    window.events.shown += dark_title_bar
+    storage = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Tunio", "webview")
+    webview.start(private_mode=False, storage_path=storage)
     httpd.shutdown()
 
 

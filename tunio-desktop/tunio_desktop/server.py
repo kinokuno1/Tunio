@@ -5,8 +5,19 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import sys
 
-VIDEO_DIR = os.environ.get("TUNIO_VIDEO_DIR", os.path.join(os.path.expanduser("~"), "Videos", "Tunio"))
+VIDEO_DIR = os.environ.get("TUNIO_VIDEO_DIR", os.path.join(os.path.expanduser("~"), "Movies" if sys.platform == "darwin" else "Videos", "Tunio"))
+
+
+def open_folder(path: str):
+    """Shows a folder in Explorer (Windows) or Finder (macOS)."""
+    os.makedirs(path, exist_ok=True)
+    if os.name == "nt":
+        os.startfile(path)  # noqa: S606 - the user's own folder
+    else:
+        import subprocess
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])  # noqa: S603
 import re
 import secrets
 import shutil
@@ -159,17 +170,14 @@ class Api:
         elif path == "video/status":
             return {"jobs": self.videos.all()}
         elif path == "video/open-folder":
-            os.makedirs(VIDEO_DIR, exist_ok=True)
-            if os.name == "nt":
-                os.startfile(VIDEO_DIR)  # noqa: S606 - opens Explorer on the user's own folder
+            open_folder(VIDEO_DIR)
         elif path == "cache":
             return {"bytes": lib.cache_size()}
         elif path == "cache/clear":
             lib.clear_cache()
         elif path == "open-folder":
             from .paths import OFFLINE_DIR
-            if os.name == "nt":
-                os.startfile(OFFLINE_DIR)  # noqa: S606 - opens Explorer on the user's own folder
+            open_folder(OFFLINE_DIR)
         else:
             raise KeyError(path)
         return {"ok": True}

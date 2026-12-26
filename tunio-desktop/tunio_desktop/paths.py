@@ -1,9 +1,13 @@
-"""Where Tunio keeps things on Windows (other systems: under the home folder)."""
+"""Where Tunio keeps things: Windows (AppData), macOS (Library), others (a folder in your home)."""
 import os
+import sys
 
 if os.name == "nt":
     DATA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Tunio")
     CACHE_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or DATA_DIR, "Tunio", "cache")
+elif sys.platform == "darwin":
+    DATA_DIR = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Tunio")
+    CACHE_DIR = os.path.join(os.path.expanduser("~"), "Library", "Caches", "Tunio")
 else:
     DATA_DIR = os.path.join(os.path.expanduser("~"), ".tunio")
     CACHE_DIR = os.path.join(DATA_DIR, "cache")

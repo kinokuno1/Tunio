@@ -1,0 +1,89 @@
+name: Build Tunio for macOS
+
+on:
+  push:
+    paths:
+      - 'tunio-desktop/**'
+      - '.github/workflows/build-tunio-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest       # Apple Silicon (M1 and newer)
+            arch: arm64
+          - runner: macos-15-intel     # Intel Macs
+            arch: intel
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: tunio-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt imageio-ffmpeg pyinstaller pillow pytest
+
+      - name: Unit tests
+        run: python -m pytest -q tests
+
+      - name: Build Tunio.app
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name Tunio
+          --icon tools/icon.png
+          --osx-bundle-identifier ch.tunio.desktop
+          --add-data "tunio_desktop/web:tunio_desktop/web"
+          --collect-data yt_dlp_ejs
+          --collect-submodules yt_dlp
+          --collect-binaries imageio_ffmpeg
+          --collect-data imageio_ffmpeg
+          --hidden-import webview.platforms.cocoa
+          run_tunio.py
+
+      - name: Smoke test (the app opens its window)
+        continue-on-error: true
+        run: |
+          open dist/Tunio.app
+          sleep 25
+          screencapture -x shot-${{ matrix.arch }}.png || true
+          pgrep -fl Tunio || echo "Tunio is not running"
+          tail -n 30 "$HOME/Library/Application Support/Tunio/tunio.log" 2>/dev/null || true
+          pkill -f Tunio.app || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Tunio-mac-${{ matrix.arch }}-screenshot
+          path: tunio-desktop/shot-${{ matrix.arch }}.png
+          if-no-files-found: ignore
+
+      - name: Zip
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/Tunio.app dist/Tunio-mac-${{ matrix.arch }}.zip
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tunio-mac-${{ matrix.arch }}
+          path: tunio-desktop/dist/Tunio-mac-${{ matrix.arch }}.zip
+
+      - name: Publish to the tunio-latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tunio-latest
+          name: Tunio (latest build)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          files: tunio-desktop/dist/Tunio-mac-${{ matrix.arch }}.zip

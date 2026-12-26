@@ -33,9 +33,21 @@ def target(t: Track | dict) -> str | None:
     return f"ytsearch1:{q} official music video" if q else None
 
 
+def video_ffmpeg() -> str | None:
+    """ffmpeg for videos: Tunio's own, the Mac app's packed one (imageio-ffmpeg), or one on PATH."""
+    found = engine.ffmpeg_path()
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001 - not installed
+        return None
+
+
 def ensure_ffmpeg(tools_dir: str) -> bool:
     """ffmpeg is needed to join picture + sound. Windows: downloaded once (~90 MB) next to Deno."""
-    if engine.ffmpeg_path():
+    if video_ffmpeg():
         return True
     if os.name != "nt":
         return False
@@ -91,7 +103,7 @@ class Jobs:
     def _run(self, job: dict, track: dict, height: int, subs: str):
         with self.queue:
             try:
-                if self.tools_dir is not None and not engine.ffmpeg_path():
+                if self.tools_dir is not None and not video_ffmpeg():
                     job["state"] = "tools"  # fetching ffmpeg the first time
                     if not ensure_ffmpeg(self.tools_dir):
                         raise RuntimeError("ffmpeg is needed for videos")
@@ -136,6 +148,8 @@ def download(url: str, folder: str, height: int, subs: str, track: dict, on_prog
         "progress_hooks": [hook],
         "overwrites": True,
     }
+    if video_ffmpeg():
+        opts["ffmpeg_location"] = video_ffmpeg()
     if subs:
         opts.update(writesubtitles=True, writeautomaticsub=True, subtitlesformat="srt/vtt/best",
                     subtitleslangs=[".*orig", "en"] if subs == "auto" else [subs, f"{subs}-.*"],

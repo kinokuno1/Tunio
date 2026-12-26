@@ -3,6 +3,8 @@
 import { ICONS } from "./icons.js";
 
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const IS_MAC = /Mac/.test(navigator.platform || navigator.userAgent);
+const VIDEO_FOLDER = IS_MAC ? "Movies › Tunio" : "Videos › Tunio";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const icon = (name, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -98,7 +100,7 @@ async function downloadVideo(t) {
   toast(`Downloading the video of “${t.title}”…`);
   const check = async () => {
     const j = (await api("video/status")).jobs.find((x) => x.id === id);
-    if (!j || j.state === "done") return toast(`Video saved: ${t.title} (Videos › Tunio)`);
+    if (!j || j.state === "done") return toast(`Video saved: ${t.title} (${VIDEO_FOLDER})`);
     if (j.state === "error") return toast(`Couldn't download the video: ${j.error}`);
     setTimeout(check, 2000);
   };
@@ -290,12 +292,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (!$("#modal").classList.contains("hidden")) $("#modal").classList.add("hidden"); else if (!$("#menu").classList.contains("hidden")) closeMenu(); else if (typing) document.activeElement.blur(); else if ($("#app").classList.contains("focus")) { $("#app").classList.remove("focus"); render(true); } return; }
   if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); return back(); }
   if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); return forward(); }
-  if (e.ctrlKey && (e.key === "k" || e.key === "l")) { e.preventDefault(); $("#q").focus(); $("#q").select(); return; }
-  if (e.ctrlKey && e.key === "ArrowUp") { e.preventDefault(); return Volume.set(Volume.value + 0.1); }
-  if (e.ctrlKey && e.key === "ArrowDown") { e.preventDefault(); return Volume.set(Volume.value - 0.1); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "l")) { e.preventDefault(); $("#q").focus(); $("#q").select(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === "ArrowUp") { e.preventDefault(); return Volume.set(Volume.value + 0.1); }
+  if ((e.ctrlKey || e.metaKey) && e.key === "ArrowDown") { e.preventDefault(); return Volume.set(Volume.value - 0.1); }
   if (typing) return;
-  if (e.ctrlKey && e.key === "ArrowRight") { e.preventDefault(); return Player.next(); }
-  if (e.ctrlKey && e.key === "ArrowLeft") { e.preventDefault(); return Player.prev(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === "ArrowRight") { e.preventDefault(); return Player.next(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === "ArrowLeft") { e.preventDefault(); return Player.prev(); }
   if (e.key === " ") { e.preventDefault(); return Player.toggle(); }
   if (e.key === "Enter") { const row = document.activeElement?.closest?.("[data-play]"); if (row) playFromList(row.dataset.play, +row.dataset.i); }
 });
@@ -413,7 +415,7 @@ function homeHtml() {
     ${shelf("Your playlists", plCards, `<button class="link" id="mkpl">Create playlist</button>`)}
     ${empty ? `<div class="panel" style="margin-top:24px"><h3>Welcome to Tunio</h3>
       <p class="muted">Search YouTube or SoundCloud with the bar at the top, or paste a TikTok, Spotify, YouTube or SoundCloud link (song, playlist or album).<br>
-      Right-click a song → <b>Download</b> to keep it offline in your Music\\Tunio folder.</p>
+      Right-click a song → <b>Download</b> to keep it offline in your Music › Tunio folder.</p>
       <button class="btn solid" id="startsearch">${icon("search")}Start searching</button></div>` : ""}`;
 }
 
@@ -836,7 +838,7 @@ function settingsHtml() {
 
     <button class="adv-line ${ADV.open ? "open" : ""}" id="advtoggle" aria-expanded="${ADV.open}"><span>Advanced settings</span>${icon("expand_more")}</button>
     ${ADV.open ? `<div class="adv">
-      <div class="panel">${row("Video mode", "Plays a short clip of the music video under the cover, and adds “Download video” to songs (saved in Videos › Tunio).", sw("videomode", st.video, "Video mode"))}
+      <div class="panel">${row("Video mode", `Plays a short clip of the music video under the cover, and adds “Download video” to songs (saved in ${VIDEO_FOLDER}).`, sw("videomode", st.video, "Video mode"))}
         ${st.video ? `<div class="set-row" style="margin-top:14px;gap:12px;flex-wrap:wrap">
           <label class="muted small">Resolution <select id="vheight" class="sel">${[360, 480, 720, 1080, 1440, 2160].map((h) => `<option value="${h}" ${(st.videoHeight || 720) === h ? "selected" : ""}>${h}p</option>`).join("")}</select></label>
           <label class="muted small">Subtitles <select id="vsubs" class="sel">${[["", "Off"], ["auto", "Video's language"], ["en", "English"], ["fr", "French"], ["de", "German"], ["es", "Spanish"], ["it", "Italian"], ["pt", "Portuguese"]].map(([v, l]) => `<option value="${v}" ${(st.videoSubs || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -850,7 +852,7 @@ function settingsHtml() {
         <p class="muted small" style="margin-bottom:0">Then scan the QR code it shows from Tunio on your phone (Settings › Home server).</p></div>
       <div class="panel">${row("Engine", `yt-dlp ${esc(S.engine)}. Audio from YouTube, SoundCloud and TikTok. Spotify links are read for song info and played from YouTube.`, "")}</div>
     </div>` : ""}
-    <p class="muted small set-foot">Tunio for Windows</p>`;
+    <p class="muted small set-foot">Tunio for ${IS_MAC ? "Mac" : "Windows"}</p>`;
 }
 
 async function saveSetting(k, v, rerender = true) {

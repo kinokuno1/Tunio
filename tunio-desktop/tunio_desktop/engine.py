@@ -28,27 +28,40 @@ def _bundled(name: str) -> str | None:
     return shutil.which(name)
 
 
-DENO_URL = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
+DENO_BASE = "https://github.com/denoland/deno/releases/latest/download/"
+DENO_URL = DENO_BASE + "deno-x86_64-pc-windows-msvc.zip"
+
+
+def _deno_zip() -> str | None:
+    if os.name == "nt":
+        return "deno-x86_64-pc-windows-msvc.zip"
+    if sys.platform == "darwin":
+        import platform
+        return "deno-aarch64-apple-darwin.zip" if platform.machine() == "arm64" else "deno-x86_64-apple-darwin.zip"
+    return None
 
 
 def ensure_deno():
     """YouTube's JavaScript checks run fastest with Deno. It isn't packed into Tunio.exe (that would make every
     launch unpack ~100 MB); it is downloaded once, in the background, on first launch. Until then yt-dlp uses
     YouTube's no-JavaScript client, so songs still play."""
-    if os.name != "nt" or _bundled("deno"):
+    zip_name = _deno_zip()
+    if not zip_name or _bundled("deno"):
         return
+    exe = "deno.exe" if os.name == "nt" else "deno"
     import io
     import zipfile
     try:
         os.makedirs(TOOLS_DIR, exist_ok=True)
-        req = urllib.request.Request(DENO_URL, headers={"User-Agent": "Tunio"})
+        req = urllib.request.Request(DENO_BASE + zip_name, headers={"User-Agent": "Tunio"})
         with urllib.request.urlopen(req, timeout=120) as r:
             data = r.read()
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            tmp = os.path.join(TOOLS_DIR, "deno.exe.tmp")
-            with z.open("deno.exe") as src, open(tmp, "wb") as dst:
+            tmp = os.path.join(TOOLS_DIR, exe + ".tmp")
+            with z.open(exe) as src, open(tmp, "wb") as dst:
                 shutil.copyfileobj(src, dst)
-        os.replace(tmp, os.path.join(TOOLS_DIR, "deno.exe"))
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, os.path.join(TOOLS_DIR, exe))
     except Exception as e:  # noqa: BLE001 - optional speed-up
         print("Deno download failed:", e, file=sys.stderr)
 
