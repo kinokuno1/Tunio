@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @State private var openSettings = false
     @ObservedObject private var library = Library.shared
     @ObservedObject private var downloads = Downloads.shared
     @ObservedObject private var player = Player.shared
@@ -58,7 +59,8 @@ struct HomeView: View {
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
         .navigationTitle(greeting)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Route.settings) { SpinningGear() } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { SpinningGear { openSettings = true } } }
+        .navigationDestination(isPresented: $openSettings) { SettingsView() }
     }
 }
 

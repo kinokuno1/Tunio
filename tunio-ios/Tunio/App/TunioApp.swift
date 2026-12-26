@@ -13,6 +13,7 @@ struct TunioApp: App {
                 .task {
                     await HomeServer.shared.check(force: true)
                     Library.shared.fillArtwork()
+                    VideoMode.shared.resume() // videos still on their way from last time
                 }
         }
     }
@@ -25,6 +26,7 @@ struct RootView: View {
     @State private var tab = 0
     @AppStorage("onboarded") private var onboarded = false
     @ObservedObject private var jam = Jam.shared
+    @ObservedObject private var video = VideoMode.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -37,8 +39,14 @@ struct RootView: View {
             NavigationStack { LibraryView().withRoutes() }
                 .safeAreaInset(edge: .bottom) { mini }
                 .tabItem { Label("Library", systemImage: tab == 2 ? "books.vertical.fill" : "books.vertical") }.tag(2)
+            if video.on {
+                NavigationStack { VideosView() }
+                    .safeAreaInset(edge: .bottom) { mini }
+                    .tabItem { Label("Videos", systemImage: tab == 3 ? "film.stack.fill" : "film.stack") }.tag(3)
+            }
         }
         .background(Theme.c60)
+        .onChange(of: video.on) { _, on in if !on && tab == 3 { tab = 0 } }
         .overlay { if !onboarded { OnboardingView().transition(.opacity) } }
         .fullScreenCover(isPresented: $ui.showPlayer) { PlayerView() }
         .sheet(isPresented: $jam.showSheet) { JamView() }
@@ -87,6 +95,7 @@ struct RootView: View {
 
     @ViewBuilder private var mini: some View {
         VStack(spacing: 6) {
+            TransfersBar()
             JamBar()
             if player.current != nil && (!jam.active || jam.playsHere) { MiniPlayer() }
         }

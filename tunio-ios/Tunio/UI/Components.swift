@@ -258,9 +258,16 @@ struct ToggleGlyph: View {
 
 /// The settings gear: turns a little when tapped.
 struct SpinningGear: View {
+    let action: () -> Void
     @State private var turn = 0.0
     var body: some View {
-        Image(systemName: "gearshape").rotationEffect(.degrees(turn))
-            .simultaneousGesture(TapGesture().onEnded { withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { turn += 90 } })
+        // A plain button (a tap gesture inside a toolbar link stopped the link from opening on recent iOS).
+        Button {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { turn += 90 }
+            action()
+        } label: {
+            Image(systemName: "gearshape").rotationEffect(.degrees(turn))
+        }
+        .accessibilityLabel("Settings")
     }
 }
