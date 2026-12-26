@@ -94,8 +94,11 @@ public sealed class MainWindow : Window
         try
         {
             await _engine.StartAsync();
+            App.Step("engine ready");
             await Poll();
+            App.Step("first state read");
             Navigate("home", remember: false);
+            App.Step("home shown");
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromSeconds(2);
             timer.Tick += async (_, _) => await Poll();
@@ -131,11 +134,13 @@ public sealed class MainWindow : Window
             _lib = s["library"]?.Deserialize<LibraryData>(EngineClient.Json) ?? new();
             _offline = s["offline"]?.Deserialize<HashSet<string>>(EngineClient.Json) ?? new();
             ApplyTheme();
+            App.Step("rebuilding the sidebar");
             RebuildNav();
+            App.Step("sidebar rebuilt");
             if (_page is "home" or "liked" or "downloads" or "recent" || _page.StartsWith("pl:")) Navigate(_page, remember: false);
             UpdatePlayer();
         }
-        catch { /* the engine is busy; next poll */ }
+        catch (Exception e) { App.Step("poll failed: " + e.Message); }
     }
 
     private Task Api(string path, object body) => _engine.Call(path, body).ContinueWith(t =>
@@ -186,7 +191,7 @@ public sealed class MainWindow : Window
         _nav.IsSettingsVisible = true;
         _nav.OpenPaneLength = 250;
         _nav.IsTitleBarAutoPaddingEnabled = false;
-        _nav.Loaded += (_, _) => SelectNav();
+        _nav.Loaded += (_, _) => { App.Step("sidebar loaded"); SelectNav(); App.Step("sidebar selected"); };
         _nav.SelectionChanged += (_, a) =>
         {
             if (a.IsSettingsSelected) { if (_page != "settings") Navigate("settings"); return; }

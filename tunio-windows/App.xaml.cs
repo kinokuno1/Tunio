@@ -11,11 +11,24 @@ public partial class App : Application
 
     public App()
     {
-        UnhandledException += (_, e) => Log(e.Exception);
+        Step("app starting");
+        UnhandledException += (_, e) => { Step("unhandled: " + e.Message); Log(e.Exception); };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
         if (Environment.GetEnvironmentVariable("TUNIO_DEBUG") == "1") // automated tests: every error, even handled ones
             AppDomain.CurrentDomain.FirstChanceException += (_, e) => Log(e.Exception);
         InitializeComponent();
+    }
+
+    /// <summary>Automated tests (TUNIO_DEBUG=1): a line per startup step, to see how far Tunio got.</summary>
+    public static void Step(string what)
+    {
+        if (Environment.GetEnvironmentVariable("TUNIO_DEBUG") != "1") return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CrashLog)!);
+            File.AppendAllText(CrashLog, $"{DateTime.Now:HH:mm:ss.fff} step: {what}\n");
+        }
+        catch { }
     }
 
     public static void Log(Exception? e)
@@ -33,7 +46,9 @@ public partial class App : Application
         try
         {
             Window = new MainWindow();
+            Step("window built");
             Window.Activate();
+            Step("window shown");
         }
         catch (Exception e)
         {
