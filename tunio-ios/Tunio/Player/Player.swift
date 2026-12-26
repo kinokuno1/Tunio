@@ -66,6 +66,8 @@ final class Player: ObservableObject {
     private var failures = 0
     private var autoplayBusy = false
     private var fromHomeServer = false
+    /// The home server was already tried for this song (after the direct stream failed).
+    private var triedServer = false
     private var artworkFor: String?
 
     private init() {
@@ -265,7 +267,7 @@ final class Player: ObservableObject {
 
     // MARK: loading
 
-    private func load(_ i: Int, allowHomeServer: Bool = true, startAt: Double = 0) {
+    private func load(_ i: Int, allowHomeServer: Bool = true, preferServer: Bool = false, startAt: Double = 0) {
         index = i
         guard let t = current else { return }
         loadTask?.cancel()
@@ -284,7 +286,7 @@ final class Player: ObservableObject {
                     audio = .remote(u, headers: [:]) // playing along: the Jam's server fetched it ahead
                     matched = t
                 } else {
-                    let r = try await Engine.audio(for: t)
+                    let r = try await Engine.audio(for: t, preferServer: preferServer)
                     audio = r.0
                     matched = r.1
                 }
@@ -304,6 +306,7 @@ final class Player: ObservableObject {
                 if startAt > 0.5 { _ = await self.player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) }
                 if let s = Jam.shared.state, !s.playing { self.player.pause() } else { self.player.play() }
                 self.failures = 0
+                if !preferServer { self.triedServer = false }
                 Library.shared.addRecent(matched)
                 self.isLoading = false
                 self.updateNowPlaying()
@@ -339,6 +342,9 @@ final class Player: ObservableObject {
                 if self.fromHomeServer { // the server stopped answering: play it from the phone instead
                     self.fromHomeServer = false
                     self.load(self.index, allowHomeServer: false)
+                } else if !self.triedServer, HomeServer.shared.usable { // the direct stream failed: the server takes over
+                    self.triedServer = true
+                    self.load(self.index, preferServer: true)
                 } else {
                     self.failed(track, why)
                 }
