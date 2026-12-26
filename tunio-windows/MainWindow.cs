@@ -520,7 +520,7 @@ public sealed class MainWindow : Window
 
     // ------------------------------------------------------------------ player bar
 
-    private UIElement BuildPlayerBar()
+    private FrameworkElement BuildPlayerBar()
     {
         var bar = new Grid { Padding = new Thickness(16, 10, 16, 12), ColumnSpacing = 16, Background = B("LayerOnMicaBaseAltFillColorDefaultBrush") };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
