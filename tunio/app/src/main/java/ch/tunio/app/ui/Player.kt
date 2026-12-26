@@ -606,7 +606,7 @@ private fun FlowingBackground(cover: String?, playing: Boolean) {
     if (playing) frozen = phase
     val p = if (playing) phase else frozen
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
-        if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (cover != null && !Glass.lite && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val w = maxWidth
             val h = maxHeight
             for (k in 0 until 3) {

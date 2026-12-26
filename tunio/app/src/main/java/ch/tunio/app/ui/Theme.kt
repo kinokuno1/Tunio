@@ -96,8 +96,25 @@ object Glass {
     /** Soft reflection used on solid fills (buttons, tiles). */
     val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.55f to Color.Transparent)
 
-    /** Refraction runs on Android 13+, blur on 12+; below that the frosted fallback is used. */
-    val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    /**
+     * Older phones (Android 11 or older, or less than 4 GB of memory) get no glass at all: flat, opaque surfaces
+     * and no blurred backgrounds, which keeps scrolling and animations smooth there. Set by [init] at startup.
+     */
+    var lite: Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        private set
+
+    fun init(context: android.content.Context) {
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        val mem = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+        lite = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am?.isLowRamDevice == true || mem.totalMem in 1 until 4L * 1024 * 1024 * 1024
+    }
+
+    /** Refraction and blur (Android 12+ on a phone that isn't [lite]); otherwise flat surfaces. */
+    val supported: Boolean get() = !lite && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /** Flat surface for [lite] phones: opaque, no translucency or blur. */
+    fun Modifier.flat(shape: Shape): Modifier =
+        this.clip(shape).background(Surface30, shape)
 
     /** Frosted fallback (Android ≤ 11, or no backdrop): same tint/frost, no blur or refraction. */
     fun Modifier.frosted(shape: Shape, strong: Boolean = false): Modifier =
@@ -122,6 +139,7 @@ fun Modifier.glass(
     lensDp: Dp = 14.dp,
     tint: Color = Glass.tint,
 ): Modifier {
+    if (Glass.lite) return with(Glass) { this@glass.flat(shape) }
     if (backdrop == null || !Glass.supported) return with(Glass) { this@glass.frosted(shape, strong) }
     val frost = if (strong) Glass.frostStrong else Glass.frost
     return this
@@ -145,7 +163,9 @@ fun Modifier.glass(
 /** Floating bars (tab bar, mini player): clearer glass with a deeper lens, bending the screen behind them. */
 @Composable
 fun Modifier.chromeGlass(backdrop: Backdrop, shape: RoundedCornerShape): Modifier =
-    if (!Glass.supported) {
+    if (Glass.lite) {
+        with(Glass) { this@chromeGlass.flat(shape) }
+    } else if (!Glass.supported) {
         with(Glass) { this@chromeGlass.frosted(shape) }
     } else {
         glass(shape, backdrop = backdrop, blurDp = 4.dp, lensDp = 22.dp, tint = Bg.copy(alpha = 0.50f))
@@ -168,7 +188,7 @@ fun GradientBackground(modifier: Modifier = Modifier) {
 @Composable
 fun CoverBackground(cover: String?, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().background(Bg)) {
-        if (cover == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (cover == null || Glass.lite || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             Box(Modifier.fillMaxSize().background(MenuGradient))
         } else {
             Box(Modifier.fillMaxSize().background(MenuGradient))

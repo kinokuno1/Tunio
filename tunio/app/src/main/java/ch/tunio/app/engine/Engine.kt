@@ -70,10 +70,12 @@ object Engine {
                 }
                 status.value = EngineStatus.Ready
                 ready.complete(Unit)
-                // Load Python + yt-dlp once, now, so the first search/song doesn't wait for it.
-                PyWorker.warmUp()
+                // With a home server, the server searches and fetches songs, so Python + yt-dlp aren't loaded at
+                // startup (faster launch, less battery); they start only if the phone needs them (server offline).
+                // Without one, load them now so the first search/song doesn't wait.
+                if (!HomeServer.configured) PyWorker.warmUp()
                 // Daily refresh in the background (doesn't block searching or playing any more).
-                if (last != 0L && System.currentTimeMillis() - last > 24L * 3600 * 1000) {
+                if (!HomeServer.configured && last != 0L && System.currentTimeMillis() - last > 24L * 3600 * 1000) {
                     legacyUpdating = true
                     try {
                         while (active.get() > 0) delay(500)

@@ -12,6 +12,7 @@ import ch.tunio.app.player.PlayerController
 class TunioApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        ch.tunio.app.ui.Glass.init(this) // older phones: no glass, for speed
         Library.init(this)
         ch.tunio.app.engine.Jam.init(this)
         ch.tunio.app.engine.VideoMode.init(this)

@@ -247,7 +247,8 @@ private fun App() {
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         // Everything the floating bars refract: background light + the current screen.
-        Box(Modifier.fillMaxSize().layerBackdrop(screenBackdrop)) {
+        // Older phones ([Glass.lite]) don't record the screen for glass at all.
+        Box(Modifier.fillMaxSize().then(if (Glass.lite) Modifier else Modifier.layerBackdrop(screenBackdrop))) {
             // Menus get a plain gradient; inside a playlist, its cover blurred behind everything.
             val lib by Library.data.collectAsState()
             val cover = when (route) {
@@ -258,9 +259,9 @@ private fun App() {
                 else -> null
             }
             if (route is Route.PlaylistPage || route == Route.Liked) {
-                CoverBackground(cover, Modifier.layerBackdrop(lightBackdrop))
+                CoverBackground(cover, if (Glass.lite) Modifier else Modifier.layerBackdrop(lightBackdrop))
             } else {
-                GradientBackground(Modifier.layerBackdrop(lightBackdrop))
+                GradientBackground(if (Glass.lite) Modifier else Modifier.layerBackdrop(lightBackdrop))
             }
             CompositionLocalProvider(LocalBottomInset provides chromeHeight, LocalGlassBackdrop provides lightBackdrop) {
                 Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
