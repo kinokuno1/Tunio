@@ -91,7 +91,16 @@ object Library {
         fillArtwork()
     }
 
-    fun removeFromPlaylist(id: String, trackId: String) = editPlaylist(id) { it.copy(trackIds = it.trackIds - trackId) }
+    /** Removes a song from a playlist, with Undo (it goes back to the same place). */
+    fun removeFromPlaylist(id: String, trackId: String) {
+        val p = data.value.playlists.find { it.id == id } ?: return
+        val at = p.trackIds.indexOf(trackId).takeIf { it >= 0 } ?: return
+        editPlaylist(id) { it.copy(trackIds = it.trackIds - trackId) }
+        val title = data.value.tracks[trackId]?.title ?: "the song"
+        ch.tunio.app.engine.Undo.offer("Removed “$title” from “${p.name}”", undo = {
+            editPlaylist(id) { cur -> if (trackId in cur.trackIds) cur else cur.copy(trackIds = cur.trackIds.toMutableList().apply { add(at.coerceAtMost(size), trackId) }) }
+        })
+    }
 
     fun renamePlaylist(id: String, name: String) = editPlaylist(id) { it.copy(name = name) }
 
@@ -140,5 +149,14 @@ object Library {
     }
     private val retried = java.util.Collections.synchronizedSet(HashSet<String>())
 
-    fun deletePlaylist(id: String) = data.update { d -> d.copy(playlists = d.playlists.filterNot { it.id == id }) }
+    /** Deletes a playlist, with Undo (it comes back in the same place, with all its songs). */
+    fun deletePlaylist(id: String) {
+        val list = data.value.playlists
+        val at = list.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
+        val p = list[at]
+        data.update { d -> d.copy(playlists = d.playlists.filterNot { it.id == id }) }
+        ch.tunio.app.engine.Undo.offer("Deleted “${p.name}”", undo = {
+            data.update { d -> if (d.playlists.any { it.id == id }) d else d.copy(playlists = d.playlists.toMutableList().apply { add(at.coerceAtMost(size), p) }) }
+        })
+    }
 }

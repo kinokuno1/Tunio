@@ -121,6 +121,16 @@ object VideoMode {
         }
     }
 
+    /** Stops the video being made and the ones waiting, and the phone downloads of finished videos. */
+    fun cancel() {
+        worker?.cancel()
+        worker = null
+        synchronized(pending) { pending.clear() }
+        savePending()
+        making.value = null
+        scope.launch { OfflineVideos.cancelRunning(app) }
+    }
+
     /** Thrown for answers that won't get better by retrying (the server said no). */
     private class Refused(msg: String) : Exception(msg)
 

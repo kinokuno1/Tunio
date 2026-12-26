@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -258,6 +259,7 @@ object HomeServer {
                         part!!.outputStream().use { out ->
                             val buf = ByteArray(64 * 1024)
                             while (true) {
+                                ensureActive() // Cancel stops the download right away
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 out.write(buf, 0, n)

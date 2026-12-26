@@ -73,8 +73,6 @@ import kotlinx.coroutines.launch
 fun VideosScreen() {
     val context = LocalContext.current
     val videos by OfflineVideos.videos.collectAsState()
-    var deleting by remember { mutableStateOf<OfflineVideos.Video?>(null) }
-    val scope = rememberCoroutineScope()
     // Refresh now, then every 2 s while something is still downloading.
     LaunchedEffect(Unit) {
         while (true) {
@@ -106,19 +104,9 @@ fun VideosScreen() {
                 }
             }
         }
-        items(videos, key = { it.id }) { v -> VideoCard(v, onPlay = { OfflineVideos.position = 0; OfflineVideos.playing.value = v }, onDelete = { deleting = v }) }
+        items(videos, key = { it.id }) { v -> VideoCard(v, onPlay = { OfflineVideos.position = 0; OfflineVideos.playing.value = v }, onDelete = { OfflineVideos.delete(context, v) }) }
     }
-    deleting?.let { v ->
-        GlassDialog(
-            title = "Delete this video?",
-            onDismiss = { deleting = null },
-            confirm = {
-                TextButton(onClick = { deleting = null; scope.launch { OfflineVideos.delete(context, v) } }) {
-                    Text("Delete", color = ErrorText, fontWeight = FontWeight.Bold)
-                }
-            },
-        ) { Text("“${v.title}” will be removed from this phone.") }
-    }
+
 }
 
 @Composable

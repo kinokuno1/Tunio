@@ -184,7 +184,7 @@ object AudioStore {
         queue.update { q -> (if (q.pending == 0) Queue() else q).let { it.copy(total = it.total + fresh.size) } }
         DownloadService.start(app)
         fresh.forEach { t ->
-            scope.launch {
+            val job = scope.launch {
                 limiter.withPermit {
                     queue.update { it.copy(current = t.title, currentId = t.id) }
                     val result = runCatching { download(t) }
@@ -197,15 +197,33 @@ object AudioStore {
                     }
                 }
             }
+            synchronized(jobs) { jobs += job }
+            job.invokeOnCompletion { synchronized(jobs) { jobs -= job } }
         }
     }
 
     fun isQueued(id: String) = synchronized(queued) { id in queued }
 
+    /** Removes a download, with Undo for a few seconds (the file is only deleted when that runs out). */
     fun removeDownload(track: Track) {
-        offlineDir.listFiles { f -> f.name.startsWith("${track.id}.") }?.forEach { it.delete() }
         offline.update { it - track.id }
+        Undo.offer("Removed the download of “${track.title}”", undo = {
+            if (offlineDir.listFiles { f -> f.name.startsWith("${track.id}.") }?.isNotEmpty() == true) offline.update { it + track.id }
+        }, commit = {
+            offlineDir.listFiles { f -> f.name.startsWith("${track.id}.") }?.forEach { it.delete() }
+        })
     }
+
+    /** Stops every offline download (the ones in progress and the ones waiting). */
+    fun cancelAll() {
+        val ids = synchronized(queued) { queued.toSet().also { queued.clear() } }
+        synchronized(jobs) { jobs.forEach { it.cancel() }; jobs.clear() }
+        scope.launch { lock.withLock { ids.forEach { inflight.remove(it)?.cancel() } } }
+        progress.update { it - ids }
+        queue.value = Queue()
+    }
+    private val jobs = mutableListOf<kotlinx.coroutines.Job>()
+
 
     private fun trimCache() {
         val files = cacheDir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: return

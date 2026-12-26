@@ -6,6 +6,7 @@ import android.net.Uri
 import ch.tunio.app.data.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -78,13 +79,38 @@ object OfflineVideos {
                 }
             }
         }
-        videos.value = out.sortedByDescending { it.id }
+        videos.value = out.filterNot { it.id in hidden }.sortedByDescending { it.id }
     }
 
-    /** Deletes the file too. */
-    suspend fun delete(c: Context, v: Video) = withContext(Dispatchers.IO) {
-        c.getSystemService(DownloadManager::class.java)?.remove(v.id)
-        prefs(c).edit().remove(v.id.toString()).apply()
+    /** Deleted, but still undoable: hidden until the undo timer runs out. */
+    private val hidden = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
+
+    /** Deletes a video, with Undo for a few seconds (the file is only deleted when that runs out). */
+    fun delete(c: Context, v: Video) {
+        val app = c.applicationContext
+        hidden += v.id
+        videos.value = videos.value.filterNot { it.id == v.id }
+        Undo.offer("Deleted the video “${v.title}”", undo = {
+            hidden -= v.id
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { refresh(app) }
+        }, commit = {
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                app.getSystemService(DownloadManager::class.java)?.remove(v.id)
+                prefs(app).edit().remove(v.id.toString()).apply()
+                hidden -= v.id
+                refresh(app)
+            }
+        })
+    }
+
+    /** Cancel: stops the phone downloads of videos still on their way. */
+    suspend fun cancelRunning(c: Context) = withContext(Dispatchers.IO) {
+        refresh(c)
+        val running = videos.value.filter { !it.done && !it.failed }
+        if (running.isNotEmpty()) {
+            c.getSystemService(DownloadManager::class.java)?.remove(*running.map { it.id }.toLongArray())
+            running.forEach { prefs(c).edit().remove(it.id.toString()).apply() }
+        }
         refresh(c)
     }
 }
