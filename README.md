@@ -124,8 +124,9 @@ Tunio is sideloaded with your own Apple ID (free) using [iloader](https://iloade
 > With a free Apple ID the app must be re-installed every 7 days (your library stays). Install **SideStore** from iloader to renew it over Wi-Fi.
 
 ### Windows 10 / 11
-1. Download **`Tunio.exe`** and double-click it — no installer.
-2. If Windows says *"Windows protected your PC"*, click **More info › Run anyway** (the app isn't code-signed).
+1. Download **`Tunio-windows.zip`** and unzip it anywhere (for example in Documents). Keep the whole folder together: `Tunio.exe` needs the `engine` folder next to it.
+2. Double-click **Tunio.exe**. If Windows says *"Windows protected your PC"*, click **More info › Run anyway** (the app isn't code-signed).
+3. Native Windows app (WinUI 3, Mica): media keys and the lock screen show the song.
 
 ### Mac
 1. Download **`Tunio-mac.zip`**: one app for every Mac (Apple Silicon and Intel), macOS 15 or newer. Native SwiftUI, with Liquid Glass on macOS 26.
