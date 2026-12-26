@@ -24,6 +24,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, 10)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: nav.panel)
+                ActivityStrip().padding(.horizontal, 10).padding(.top, 8)
                 PlayerBar().padding(10)
             }
         }

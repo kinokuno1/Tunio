@@ -42,6 +42,7 @@ final class VideoMode: ObservableObject {
         var bytes: Int64 { (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0 }
     }
     @Published private(set) var saved: [Saved] = []
+    private var hiding: Set<String> = [] // deleted, but still undoable
 
     nonisolated static var folder: URL {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Videos")
@@ -92,6 +93,8 @@ final class VideoMode: ObservableObject {
                 do {
                     try await self.make(job)
                 } catch is CancellationError {
+                    break
+                } catch where Task.isCancelled {
                     break
                 } catch {
                     Player.shared.message = "Couldn't make the video: \(error.localizedDescription)"
@@ -212,12 +215,32 @@ final class VideoMode: ObservableObject {
         var list = names.map { known[$0] ?? Saved(file: $0, title: ($0 as NSString).deletingPathExtension, artist: "", thumbnail: nil) }
         let order = loadIndex().map(\.file)
         list.sort { (order.firstIndex(of: $0.file) ?? Int.max, $0.title) < (order.firstIndex(of: $1.file) ?? Int.max, $1.title) }
-        saved = list
+        saved = list.filter { !hiding.contains($0.file) }
     }
 
+    /// Deletes a saved video, with Undo (the file is only deleted when the timer runs out).
     func delete(_ v: Saved) {
-        try? FileManager.default.removeItem(at: v.url)
-        writeIndex(loadIndex().filter { $0.file != v.file })
+        hiding.insert(v.file)
         refreshSaved()
+        Undo.shared.offer("Deleted the video “\(v.title)”", undo: { [weak self] in
+            self?.hiding.remove(v.file)
+            self?.refreshSaved()
+        }, commit: { [weak self] in
+            guard let self else { return }
+            try? FileManager.default.removeItem(at: v.url)
+            self.writeIndex(self.loadIndex().filter { $0.file != v.file })
+            self.hiding.remove(v.file)
+            self.refreshSaved()
+        })
+    }
+
+    /// Stops the video being made or downloaded, and the ones waiting.
+    func cancel() {
+        worker?.cancel()
+        worker = nil
+        fetcher.cancelAll()
+        jobs.removeAll()
+        persist()
+        progress = nil
     }
 }

@@ -207,3 +207,58 @@ private struct QueuePanel: View {
         .onTapGesture(count: 2, perform: tap)
     }
 }
+
+/// Above the player: "Deleted “X” · Undo" with a shrinking timer bar, and songs / videos on their way with Cancel.
+struct ActivityStrip: View {
+    @ObservedObject private var undo = Undo.shared
+    @ObservedObject private var downloads = Downloads.shared
+    @ObservedObject private var video = VideoMode.shared
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let p = undo.pending {
+                HStack(spacing: 12) {
+                    Image(systemName: "trash").foregroundStyle(MacTheme.muted)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(p.message).lineLimit(1)
+                        TimelineView(.animation) { ctx in
+                            let left = max(0, 1 - ctx.date.timeIntervalSince(p.started) / Undo.seconds)
+                            GeometryReader { g in
+                                Capsule().fill(MacTheme.line)
+                                    .overlay(alignment: .leading) { Capsule().fill(MacTheme.text).frame(width: g.size.width * left) }
+                            }
+                            .frame(height: 3)
+                        }
+                    }
+                    Button("Undo") { withAnimation { undo.undo() } }.buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .glass(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .id(p.id)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if !downloads.progress.isEmpty {
+                let done = downloads.progress.values.reduce(0, +) / Double(max(downloads.progress.count, 1))
+                row("arrow.down.circle", "Downloading \(downloads.progress.count) song\(downloads.progress.count == 1 ? "" : "s")", done) { downloads.cancelAll() }
+            }
+            if let v = video.progress {
+                row("film", (v.step == .making ? "Making the video of " : "Downloading the video of ") + "“\(v.title)”", v.fraction) { video.cancel() }
+            }
+        }
+        .frame(maxWidth: 560)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: undo.pending?.id)
+    }
+
+    private func row(_ icon: String, _ text: String, _ fraction: Double?, cancel: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(MacTheme.muted)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text).lineLimit(1)
+                if let f = fraction { ProgressView(value: f).controlSize(.small) } else { ProgressView().progressViewStyle(.linear).controlSize(.small) }
+            }
+            Button("Cancel", action: cancel)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .glass(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}

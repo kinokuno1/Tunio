@@ -95,6 +95,7 @@ struct RootView: View {
 
     @ViewBuilder private var mini: some View {
         VStack(spacing: 6) {
+            UndoBar()
             TransfersBar()
             JamBar()
             if player.current != nil && (!jam.active || jam.playsHere) { MiniPlayer() }

@@ -5,7 +5,6 @@ import SwiftUI
 struct VideosView: View {
     @ObservedObject private var video = VideoMode.shared
     @State private var playing: VideoMode.Saved?
-    @State private var deleting: VideoMode.Saved?
 
     var body: some View {
         ScrollView {
@@ -42,7 +41,7 @@ struct VideosView: View {
                                     .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                             }
                             Spacer()
-                            Button { deleting = v } label: { Image(systemName: "trash").foregroundStyle(Theme.muted).frame(width: 40, height: 40) }
+                            Button { withAnimation { video.delete(v) } } label: { Image(systemName: "trash").foregroundStyle(Theme.muted).frame(width: 40, height: 40) }
                                 .buttonStyle(.press)
                         }
                     }
@@ -54,9 +53,7 @@ struct VideosView: View {
         .navigationTitle("Videos")
         .onAppear { video.refreshSaved() }
         .fullScreenCover(item: $playing) { v in VideoPlayerScreen(video: v) }
-        .confirmationDialog("Delete this video?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { if let d = deleting { video.delete(d) }; deleting = nil }
-        } message: { Text("“\(deleting?.title ?? "")” will be removed from this iPhone.") }
+
     }
 }
 
@@ -100,13 +97,13 @@ struct TransfersBar: View {
                 let t = lib.track(id)
                 row(icon: "music.note", title: t?.title ?? "Song",
                     label: p <= 0 ? "Getting the song ready" + more : "Downloading \(Int(p * 100))%" + more,
-                    fraction: p <= 0 ? nil : p, key: "song-\(id)-\(p <= 0)")
+                    fraction: p <= 0 ? nil : p, key: "song-\(id)-\(p <= 0)") { downloads.cancelAll() }
             }
             if let v = video.progress {
                 row(icon: "film", title: v.title,
                     label: (v.step == .making ? "Making the video" : "Downloading the video")
                         + (v.fraction.map { " \(Int($0 * 100))%" } ?? "…") + (video.waiting > 1 ? "  ·  \(video.waiting - 1) more" : ""),
-                    fraction: v.fraction, key: "video-\(v.title)-\(v.step)")
+                    fraction: v.fraction, key: "video-\(v.title)-\(v.step)") { video.cancel() }
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: downloads.progress.count)
@@ -115,7 +112,7 @@ struct TransfersBar: View {
 
     private var more: String { downloads.progress.count > 1 ? "  ·  \(downloads.progress.count - 1) more" : "" }
 
-    private func row(icon: String, title: String, label: String, fraction: Double?, key: String) -> some View {
+    private func row(icon: String, title: String, label: String, fraction: Double?, key: String, cancel: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.subheadline)
@@ -124,6 +121,12 @@ struct TransfersBar: View {
                     Text(label).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                Button(action: cancel) {
+                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                        .frame(width: 30, height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.press)
+                .accessibilityLabel("Cancel")
             }
             if let f = fraction {
                 ProgressView(value: f).tint(Theme.text).id(key) // a new step = a fresh bar from 0
@@ -150,5 +153,36 @@ private struct SlidingBar: View {
         }
         .frame(height: 4)
         .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { x = 1.0 } }
+    }
+}
+
+/// "Deleted “X” · Undo", with a bar that shrinks until the delete becomes permanent.
+struct UndoBar: View {
+    @ObservedObject private var undo = Undo.shared
+
+    var body: some View {
+        if let p = undo.pending {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Image(systemName: "trash").font(.subheadline)
+                    Text(p.message).font(.footnote.weight(.semibold)).lineLimit(2)
+                    Spacer(minLength: 8)
+                    Button("Undo") { withAnimation { undo.undo() } }
+                        .font(.footnote.weight(.bold)).buttonStyle(.press)
+                }
+                TimelineView(.animation) { ctx in
+                    let left = max(0, 1 - ctx.date.timeIntervalSince(p.started) / Undo.seconds)
+                    GeometryReader { g in
+                        Capsule().fill(Theme.text.opacity(0.15))
+                            .overlay(alignment: .leading) { Capsule().fill(Theme.text).frame(width: g.size.width * left) }
+                    }
+                    .frame(height: 3)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .glassy(cornerRadius: 14)
+            .id(p.id)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 }

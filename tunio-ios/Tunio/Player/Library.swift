@@ -93,10 +93,17 @@ final class Library: ObservableObject {
         fillArtwork()
     }
 
+    /// Removes a song from a playlist, with Undo (it goes back to the same place).
     func remove(_ tid: String, from pid: String) {
-        guard let i = playlists.firstIndex(where: { $0.id == pid }) else { return }
-        playlists[i].trackIds.removeAll { $0 == tid }
+        guard let i = playlists.firstIndex(where: { $0.id == pid }), let at = playlists[i].trackIds.firstIndex(of: tid) else { return }
+        playlists[i].trackIds.remove(at: at)
         save()
+        let name = playlists[i].name, title = tracks[tid]?.title ?? "the song"
+        Undo.shared.offer("Removed “\(title)” from “\(name)”", undo: { [weak self] in
+            guard let self, let j = self.playlists.firstIndex(where: { $0.id == pid }), !self.playlists[j].trackIds.contains(tid) else { return }
+            self.playlists[j].trackIds.insert(tid, at: min(at, self.playlists[j].trackIds.count))
+            self.save()
+        })
     }
 
     func move(in pid: String, from: IndexSet, to: Int) {
@@ -111,9 +118,16 @@ final class Library: ObservableObject {
         save()
     }
 
+    /// Deletes a playlist, with Undo (it comes back in the same place, with all its songs).
     func deletePlaylist(_ pid: String) {
-        playlists.removeAll { $0.id == pid }
+        guard let at = playlists.firstIndex(where: { $0.id == pid }) else { return }
+        let p = playlists.remove(at: at)
         save()
+        Undo.shared.offer("Deleted “\(p.name)”", undo: { [weak self] in
+            guard let self, !self.playlists.contains(where: { $0.id == p.id }) else { return }
+            self.playlists.insert(p, at: min(at, self.playlists.count))
+            self.save()
+        })
     }
 
     func cover(of p: Playlist) -> String? { p.cover ?? p.trackIds.first.flatMap { tracks[$0]?.thumbnail } }

@@ -13,6 +13,9 @@ final class Downloads: ObservableObject {
     let folder: URL
     private var queue: [Track] = []
     private var running = 0
+    /// Removed, but still undoable: hidden until the undo timer runs out.
+    private var removing: Set<String> = []
+    private var cancelling = false
     private let fetcher = Fetcher()
 
     private init() {
@@ -23,7 +26,7 @@ final class Downloads: ObservableObject {
 
     func rescan() {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        offline = Set(names.filter { !$0.hasSuffix(".part") }.map { ($0 as NSString).deletingPathExtension })
+        offline = Set(names.filter { !$0.hasSuffix(".part") }.map { ($0 as NSString).deletingPathExtension }).subtracting(removing)
     }
 
     func file(for t: Track) -> URL? {
@@ -43,9 +46,31 @@ final class Downloads: ObservableObject {
         pump()
     }
 
+    /// Removes a download, with Undo for a few seconds (the file is only deleted when that runs out).
     func remove(_ t: Track) {
-        if let f = file(for: t) { try? FileManager.default.removeItem(at: f) }
+        let f = file(for: t)
+        removing.insert(t.id)
         offline.remove(t.id)
+        Undo.shared.offer("Removed the download of “\(t.title)”", undo: { [weak self] in
+            self?.removing.remove(t.id)
+            self?.rescan()
+        }, commit: { [weak self] in
+            if let f { try? FileManager.default.removeItem(at: f) }
+            self?.removing.remove(t.id)
+        })
+    }
+
+    /// Stops every song download (the one in progress and the ones waiting).
+    func cancelAll() {
+        cancelling = true
+        queue.removeAll()
+        fetcher.cancelAll()
+        progress = [:]
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            self.cancelling = false
+            self.rescan()
+        }
     }
 
     func removeAll() {
@@ -89,7 +114,7 @@ final class Downloads: ObservableObject {
             try FileManager.default.moveItem(at: tmp, to: dest)
             offline.insert(t.id)
         } catch {
-            lastError = "Couldn't download “\(t.title)”: \(error.localizedDescription)"
+            if !cancelling { lastError = "Couldn't download “\(t.title)”: \(error.localizedDescription)" }
         }
         progress[t.id] = nil
     }
@@ -116,6 +141,9 @@ final class Fetcher: NSObject, URLSessionDownloadDelegate {
         c.timeoutIntervalForRequest = 120
         session = URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }
+
+    /// Stops everything this fetcher is downloading (the waiting calls end with a "cancelled" error).
+    func cancelAll() { session.getAllTasks { $0.forEach { $0.cancel() } } }
 
     func download(_ req: URLRequest, progress: @escaping (Double) -> Void) async throws -> (URL, URLResponse) {
         try await withCheckedThrowingContinuation { cont in
