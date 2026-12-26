@@ -68,7 +68,7 @@ public sealed class MainWindow : Window
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "tunio.ico"));
+        try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "tunio.ico")); } catch { }
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1180, 760));
         Center();
 
@@ -168,7 +168,7 @@ public sealed class MainWindow : Window
         _back.IsEnabled = false;
         title.Children.Add(_back);
         var drag = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 0, 0, 0), Background = new SolidColorBrush(Colors.Transparent) };
-        drag.Children.Add(new Image { Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "logo.png"))), Width = 22, Height = 22 });
+        try { drag.Children.Add(new Image { Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "logo.png"))), Width = 22, Height = 22 }); } catch { }
         drag.Children.Add(new TextBlock { Text = "Tunio", VerticalAlignment = VerticalAlignment.Center, Style = S("CaptionTextBlockStyle") });
         Grid.SetColumn(drag, 1);
         title.Children.Add(drag);
@@ -675,8 +675,23 @@ public sealed class MainWindow : Window
 
     // ------------------------------------------------------------------ small building blocks
 
-    private static Style S(string key) => (Style)Application.Current.Resources[key];
-    private static Brush B(string key) => (Brush)Application.Current.Resources[key];
+    private static Style? S(string key) => Find(key) as Style;
+
+    /// <summary>A theme colour (WinUI keeps those in theme dictionaries, which a plain lookup doesn't search).</summary>
+    private static Brush B(string key) => Find(key) as Brush ?? new SolidColorBrush(Colors.Gray);
+
+    private static object? Find(string key)
+    {
+        var res = Application.Current.Resources;
+        if (res.TryGetValue(key, out var v)) return v;
+        foreach (var d in res.MergedDictionaries)
+        {
+            if (d.TryGetValue(key, out v)) return v;
+            foreach (var theme in new[] { "Dark", "Default" })
+                if (d.ThemeDictionaries.TryGetValue(theme, out var td) && td is ResourceDictionary rd && rd.TryGetValue(key, out v)) return v;
+        }
+        return null;
+    }
 
     private static StackPanel Page(string title)
     {
