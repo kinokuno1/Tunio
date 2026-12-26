@@ -53,6 +53,20 @@ public sealed class MainWindow : Window
     private readonly ToggleButton _lyricsBtn = new() { Content = new FontIcon { Glyph = "\uE8BD", FontSize = 16 }, Width = 40, Height = 36 };
     private readonly TextBlock _activity = new() { Style = S("CaptionTextBlockStyle"), Foreground = B("TextFillColorSecondaryBrush"), VerticalAlignment = VerticalAlignment.Center };
     private bool _seeking;
+    private readonly Button _cancelBtn = new() { Content = "Cancel", Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+
+    // "Deleted X · Undo": things stay hidden until the timer runs out, then the engine really deletes them.
+    private readonly HashSet<string> _hiddenPlaylists = new();
+    private readonly HashSet<string> _hiddenOffline = new();
+    private readonly HashSet<string> _hiddenEntries = new(); // "playlistId|trackId"
+    private readonly Border _undoBar = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(16), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 10, 10, 10), MinWidth = 380, MaxWidth = 560 };
+    private readonly TextBlock _undoText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly ProgressBar _undoTimer = new() { Minimum = 0, Maximum = 1, Value = 1, Margin = new Thickness(0, 8, 6, 0) };
+    private Func<Task>? _undoCommit;
+    private Action? _undoRevert;
+    private DateTime _undoStarted;
+    private DispatcherQueueTimer? _undoTick;
+    private const double UndoSeconds = 6;
 
     // lyrics
     private readonly Border _lyricsPanel = new() { Width = 340, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 12, 0), CornerRadius = new CornerRadius(12) };
@@ -78,7 +92,12 @@ public sealed class MainWindow : Window
 
         BuildChrome();
         Content = _root;
-        Closed += (_, _) => _engine.Stop();
+        Closed += (_, _) =>
+        {
+            // A delete still waiting for its undo timer is done now, before the engine stops.
+            if (_undoCommit is { } commit) { _undoCommit = null; try { Task.Run(commit).Wait(3000); } catch { } }
+            _engine.Stop();
+        };
         _ = StartAsync();
     }
 
@@ -129,10 +148,22 @@ public sealed class MainWindow : Window
             _progress = s["progress"]?.Deserialize<Dictionary<string, double>>(EngineClient.Json) ?? new();
             var key = s["library"]?.ToJsonString() + s["offline"]?.ToJsonString();
             _activity.Text = _progress.Count > 0 ? $"Downloading {_progress.Count} song{(_progress.Count == 1 ? "" : "s")}…" : "";
+            if (_settings["video"]?.GetValue<bool>() == true)
+            {
+                var jobs = (await _engine.Call("video/status"))?["jobs"]?.AsArray();
+                var busy = jobs?.FirstOrDefault(j => j?["state"]?.ToString() is "waiting" or "tools" or "working");
+                if (busy != null)
+                {
+                    var pct = busy["state"]?.ToString() == "working" ? $" {(int)((busy["progress"]?.GetValue<double>() ?? 0) * 100)}%" : "…";
+                    _activity.Text = (string.IsNullOrEmpty(_activity.Text) ? "" : _activity.Text + "  ·  ") + "Making the video" + pct;
+                }
+            }
+            _cancelBtn.Visibility = string.IsNullOrEmpty(_activity.Text) ? Visibility.Collapsed : Visibility.Visible;
             if (key == _libKey) return;
             _libKey = key;
             _lib = s["library"]?.Deserialize<LibraryData>(EngineClient.Json) ?? new();
             _offline = s["offline"]?.Deserialize<HashSet<string>>(EngineClient.Json) ?? new();
+            ApplyHidden();
             ApplyTheme();
             App.Step("rebuilding the sidebar");
             RebuildNav();
@@ -206,6 +237,23 @@ public sealed class MainWindow : Window
         pageWithInfo.Children.Add(_info);
         Grid.SetRow(_content, 1);
         pageWithInfo.Children.Add(_content);
+        var undoGrid = new Grid { ColumnSpacing = 12 };
+        undoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        undoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var undoText = new StackPanel();
+        undoText.Children.Add(_undoText);
+        undoText.Children.Add(_undoTimer);
+        undoGrid.Children.Add(undoText);
+        var undoBtn = new Button { Content = "Undo", Style = S("AccentButtonStyle"), VerticalAlignment = VerticalAlignment.Center };
+        undoBtn.Click += (_, _) => UndoNow();
+        Grid.SetColumn(undoBtn, 1);
+        undoGrid.Children.Add(undoBtn);
+        _undoBar.Child = undoGrid;
+        _undoBar.Background = B("SolidBackgroundFillColorTertiaryBrush");
+        _undoBar.BorderBrush = B("CardStrokeColorDefaultBrush");
+        _undoBar.BorderThickness = new Thickness(1);
+        Grid.SetRow(_undoBar, 1);
+        pageWithInfo.Children.Add(_undoBar);
         body.Children.Add(pageWithInfo);
         _lyricsPanel.Background = B("LayerFillColorDefaultBrush");
         _lyricsScroll.Content = _lyricsLines;
@@ -242,7 +290,13 @@ public sealed class MainWindow : Window
             menu.Items.Add(MenuItem("Rename", () => _ = AskName("Rename playlist", p.name, n => Api("playlist/rename", new { id = p.id, name = n }))));
             menu.Items.Add(MenuItem("Download all", () => _ = Api("download", new { tracks = _lib.Get(p.trackIds) })));
             menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(MenuItem("Delete playlist", () => { _ = Api("playlist/delete", new { id = p.id }); if (_page == "pl:" + p.id) Navigate("home"); }));
+            menu.Items.Add(MenuItem("Delete playlist", () =>
+            {
+                var id = p.id;
+                OfferUndo($"Deleted “{p.name}”", () => _hiddenPlaylists.Add(id), () => _hiddenPlaylists.Remove(id),
+                    async () => { await _engine.Call("playlist/delete", new { id }); _hiddenPlaylists.Remove(id); });
+                if (_page == "pl:" + id) Navigate("home");
+            }));
             item.ContextFlyout = menu;
             _nav.MenuItems.Add(item);
         }
@@ -514,7 +568,8 @@ public sealed class MainWindow : Window
         add.Items.Add(MenuItem("New playlist", () => _ = AskName("New playlist", t.title, n => Api("playlist/create", new { name = n, tracks = new[] { t } }))));
         m.Items.Add(add);
         m.Items.Add(_offline.Contains(t.id)
-            ? MenuItem("Remove download", () => _ = Api("download/remove", new { track = t }))
+            ? MenuItem("Remove download", () => OfferUndo($"Removed the download of “{t.title}”", () => _hiddenOffline.Add(t.id), () => _hiddenOffline.Remove(t.id),
+                async () => { await _engine.Call("download/remove", new { track = t }); _hiddenOffline.Remove(t.id); }))
             : MenuItem("Download", () => _ = Api("download", new { tracks = new[] { t } })));
         if (_settings["video"]?.GetValue<bool>() == true)
             m.Items.Add(MenuItem($"Download video ({_settings["videoHeight"]?.ToString() ?? "720"}p)", () => { _ = Api("video/download", new { track = t }); Toast($"Downloading the video of “{t.title}”…"); }));
@@ -523,7 +578,10 @@ public sealed class MainWindow : Window
         if (playlistId != null)
         {
             m.Items.Add(new MenuFlyoutSeparator());
-            m.Items.Add(MenuItem("Remove from this playlist", () => _ = Api("playlist/remove", new { id = playlistId, trackId = t.id })));
+            var pl = _lib.playlists.FirstOrDefault(x => x.id == playlistId)?.name ?? "the playlist";
+            m.Items.Add(MenuItem("Remove from this playlist", () => OfferUndo($"Removed “{t.title}” from “{pl}”",
+                () => _hiddenEntries.Add(playlistId + "|" + t.id), () => _hiddenEntries.Remove(playlistId + "|" + t.id),
+                async () => { await _engine.Call("playlist/remove", new { id = playlistId, trackId = t.id }); _hiddenEntries.Remove(playlistId + "|" + t.id); })));
         }
         return m;
     }
@@ -585,6 +643,8 @@ public sealed class MainWindow : Window
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         right.Children.Add(_activity);
+        _cancelBtn.Click += (_, _) => { _ = Api("download/cancel", new { }); _ = Api("video/cancel", new { }); Toast("Downloads cancelled"); };
+        right.Children.Add(_cancelBtn);
         ToolTipService.SetToolTip(_lyricsBtn, "Lyrics");
         _lyricsBtn.Click += (_, _) => { _lyricsPanel.Visibility = _lyricsBtn.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; _ = LoadLyrics(); };
         right.Children.Add(_lyricsBtn);
@@ -813,6 +873,72 @@ public sealed class MainWindow : Window
         s.Tapped += (_, _) => play();
         s.ContextFlyout = TrackMenu(t, null);
         return s;
+    }
+
+    private void ApplyHidden()
+    {
+        _lib.playlists.RemoveAll(p => _hiddenPlaylists.Contains(p.id));
+        foreach (var p in _lib.playlists) p.trackIds.RemoveAll(t => _hiddenEntries.Contains(p.id + "|" + t));
+        _offline.ExceptWith(_hiddenOffline);
+    }
+
+    /// <summary>Hides the thing now, shows "… · Undo" with a shrinking bar, and really deletes it when time is up.</summary>
+    private void OfferUndo(string message, Action hide, Action revert, Func<Task> commit)
+    {
+        FinishUndo();
+        hide();
+        ReloadLibrary();
+        _undoText.Text = message;
+        _undoRevert = revert;
+        _undoCommit = commit;
+        _undoStarted = DateTime.Now;
+        _undoTimer.Value = 1;
+        _undoBar.Visibility = Visibility.Visible;
+        if (_undoTick == null)
+        {
+            _undoTick = DispatcherQueue.CreateTimer();
+            _undoTick.Interval = TimeSpan.FromMilliseconds(40);
+            _undoTick.Tick += (_, _) =>
+            {
+                var left = 1 - (DateTime.Now - _undoStarted).TotalSeconds / UndoSeconds;
+                _undoTimer.Value = Math.Max(0, left);
+                if (left <= 0) FinishUndo();
+            };
+        }
+        _undoTick.Start();
+    }
+
+    private void FinishUndo()
+    {
+        var commit = _undoCommit;
+        if (commit == null) return;
+        _undoCommit = null;
+        _undoRevert = null;
+        _undoTick?.Stop();
+        _undoBar.Visibility = Visibility.Collapsed;
+        _ = commit().ContinueWith(t => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (t.Exception != null) Toast(t.Exception.InnerException?.Message ?? "Couldn't delete it");
+            ReloadLibrary();
+        }));
+    }
+
+    private void UndoNow()
+    {
+        var revert = _undoRevert;
+        _undoCommit = null;
+        _undoRevert = null;
+        _undoTick?.Stop();
+        _undoBar.Visibility = Visibility.Collapsed;
+        revert?.Invoke();
+        ReloadLibrary();
+    }
+
+    /// <summary>Reads the library again (with what's hidden filtered out) and redraws.</summary>
+    private void ReloadLibrary()
+    {
+        _libKey = "";
+        DispatcherQueue.TryEnqueue(async () => await Poll());
     }
 
     private void Toast(string message)

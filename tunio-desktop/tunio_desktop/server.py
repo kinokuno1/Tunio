@@ -156,6 +156,10 @@ class Api:
             lib.delete_playlist(body["id"])
         elif path == "download":
             lib.download_all(_tracks(body))
+        elif path == "download/cancel":
+            lib.cancel_downloads()
+        elif path == "video/cancel":
+            self.videos.cancel_all()
         elif path == "download/remove":
             lib.remove_download(Track.from_dict(body["track"]))
         elif path == "settings":

@@ -289,11 +289,25 @@ class Library:
         for t in fresh:
             self._downloads.submit(self._download_one, t)
 
+    def cancel_downloads(self):
+        """Cancel: the waiting songs are dropped; one already downloading finishes into the cache only."""
+        with self.lock:
+            self._queued.clear()
+            self.queue = {"total": 0, "done": 0, "failed": 0, "current": None}
+            for k in [k for k, v in self.progress.items()]:
+                self.progress.pop(k, None)
+
     def _download_one(self, t: Track):
+        with self.lock:
+            if t.id not in self._queued:  # cancelled while waiting
+                return
         self.queue["current"] = t.title
         ok = False
         try:
             f = self.ensure(t)
+            with self.lock:
+                if t.id not in self._queued:  # cancelled while downloading: keep it in the cache only
+                    return
             dest = os.path.join(OFFLINE_DIR, engine.nice_name(t, f.rsplit(".", 1)[-1]))
             if os.path.dirname(f) != OFFLINE_DIR:
                 shutil.copyfile(f, dest)
@@ -309,8 +323,9 @@ class Library:
             self.errors.append(f"Download failed: {t.title}: {msg.removeprefix('ERROR: ')[:160]}")
         finally:
             with self.lock:
-                self._queued.discard(t.id)
-                self.queue["done" if ok else "failed"] += 1
+                if t.id in self._queued:
+                    self._queued.discard(t.id)
+                    self.queue["done" if ok else "failed"] += 1
 
     def _name_old_downloads(self):
         """Songs downloaded before files had readable names: "yt_abc.m4a" -> "Artist - Title [yt_abc].m4a", tagged."""

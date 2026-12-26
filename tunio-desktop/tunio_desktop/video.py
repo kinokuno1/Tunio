@@ -100,8 +100,23 @@ class Jobs:
         with self.lock:
             return [dict(j) for j in self.jobs.values()]
 
+    def cancel_all(self):
+        """Cancel: the waiting videos are dropped and the one being made stops (its next progress update aborts it)."""
+        with self.lock:
+            for j in self.jobs.values():
+                if j["state"] in ("waiting", "tools", "working"):
+                    j["cancel"] = True
+                    j["state"] = "cancelled"
+
     def _run(self, job: dict, track: dict, height: int, subs: str):
+        def progress(p):
+            if job.get("cancel"):
+                raise RuntimeError("cancelled")
+            job["progress"] = p
+
         with self.queue:
+            if job.get("cancel"):
+                return
             try:
                 if self.tools_dir is not None and not video_ffmpeg():
                     job["state"] = "tools"  # fetching ffmpeg the first time
@@ -111,9 +126,12 @@ class Jobs:
                 url = target(track)
                 if not url:
                     raise RuntimeError("no video found for this song")
-                job["file"] = download(url, self.folder, height, subs, track, lambda p: job.update(progress=p))
+                job["file"] = download(url, self.folder, height, subs, track, progress)
                 job["state"], job["progress"] = "done", 1.0
             except Exception as e:  # noqa: BLE001 - shown to the user
+                if job.get("cancel"):
+                    job["state"] = "cancelled"
+                    return
                 msg = (str(e).strip().splitlines() or [type(e).__name__])[-1].removeprefix("ERROR: ")[:200]
                 job["state"], job["error"] = "error", msg
                 print("video failed:", msg, file=sys.stderr)
