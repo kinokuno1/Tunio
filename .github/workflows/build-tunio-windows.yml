@@ -49,6 +49,11 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item -Recurse tunio-desktop\dist\TunioEngine out\engine
+          # The UI resources (Tunio.pri) must sit next to Tunio.exe; publish sometimes leaves them in bin.
+          if (-not (Test-Path out\Tunio.pri)) {
+            Get-ChildItem tunio-windows\bin -Recurse -Filter Tunio.pri | Select-Object -First 1 | Copy-Item -Destination out\
+          }
+          if (-not (Test-Path out\Tunio.pri)) { throw "Tunio.pri is missing: the window couldn't be drawn" }
           Get-ChildItem out | Select-Object Name, Length
 
       - name: Smoke test (the window and its engine start)
