@@ -13,6 +13,8 @@ public partial class App : Application
     {
         UnhandledException += (_, e) => Log(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
+        if (Environment.GetEnvironmentVariable("TUNIO_DEBUG") == "1") // automated tests: every error, even handled ones
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) => Log(e.Exception);
         InitializeComponent();
     }
 

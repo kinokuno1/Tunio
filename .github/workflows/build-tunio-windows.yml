@@ -55,11 +55,17 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
+          $env:TUNIO_DEBUG = "1"
           $p = Start-Process -FilePath out\Tunio.exe -PassThru
           Start-Sleep -Seconds 25
           $log = Join-Path $env:LOCALAPPDATA "Tunio\crash.log"
           if (Test-Path $log) { Get-Content $log }
-          if ($p.HasExited) { throw "Tunio.exe exited with code $($p.ExitCode)" }
+          if ($p.HasExited) {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProviderName -in 'Application Error', '.NET Runtime', 'Windows Error Reporting' } |
+              Select-Object -First 4 | ForEach-Object { $_.Message }
+            throw "Tunio.exe exited with code $($p.ExitCode)"
+          }
           Get-Process TunioEngine -ErrorAction SilentlyContinue | Select-Object Name, Id
           if (-not (Get-Process TunioEngine -ErrorAction SilentlyContinue)) { throw "the engine didn't start" }
           Stop-Process -Id $p.Id -Force

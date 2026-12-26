@@ -219,6 +219,8 @@ public sealed class MainWindow : Window
 
     private void RebuildNav()
     {
+        // Unselect first: clearing a NavigationView's items while one is selected can crash WinUI.
+        if (_nav.IsLoaded) _nav.SelectedItem = null;
         _nav.MenuItems.Clear();
         _nav.MenuItems.Add(NavItem("Home", "home", new SymbolIcon(Symbol.Home)));
         _nav.MenuItems.Add(NavItem("Search", "search", new SymbolIcon(Symbol.Find)));
