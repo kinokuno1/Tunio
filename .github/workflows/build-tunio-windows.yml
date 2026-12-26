@@ -38,9 +38,12 @@ jobs:
           --collect-submodules yt_dlp
           run_engine.py
 
+      # WinUI's resource step (PRI) needs Visual Studio's MSBuild, not the dotnet command-line one.
+      - uses: microsoft/setup-msbuild@v2
+
       - name: Build Tunio (native WinUI 3)
         working-directory: tunio-windows
-        run: dotnet publish Tunio.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o ..\out
+        run: msbuild Tunio.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:SelfContained=true /p:PublishDir=..\out\ /v:minimal
 
       - name: Put the engine next to the app
         shell: pwsh
