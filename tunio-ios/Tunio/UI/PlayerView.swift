@@ -44,7 +44,7 @@ struct PlayerView: View {
     }
 
     private func loadImage() async {
-        guard let u = player.current?.thumbnailURL, let data = try? await Net.get(u), let img = UIImage(data: data) else { image = nil; return }
+        guard let data = await CoverStore.data(player.current?.thumbnail), let img = UIImage(data: data) else { image = nil; return }
         withAnimation(.easeInOut(duration: 0.6)) { image = img }
     }
 

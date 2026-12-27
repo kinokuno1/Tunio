@@ -23,7 +23,9 @@ struct VideosView: View {
                         Button { playing = v } label: {
                             ZStack {
                                 Rectangle().fill(Theme.c30)
-                                if let u = v.thumbnail, let url = URL(string: u) {
+                                if let saved = CoverStore.image(v.thumbnail) {
+                                    Image(platform: saved).resizable().scaledToFill()
+                                } else if let u = v.thumbnail, let url = URL(string: u) {
                                     AsyncImage(url: url) { $0.image?.resizable().scaledToFill() }
                                 }
                                 Color.black.opacity(0.18)

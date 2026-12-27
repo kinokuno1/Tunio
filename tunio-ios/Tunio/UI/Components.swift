@@ -20,7 +20,9 @@ struct Cover: View {
                 Image(systemName: icon).font(.system(size: (size ?? 60) * 0.4, weight: .semibold)).foregroundStyle(.white)
             } else {
                 Theme.c30hi
-                if let u = url, let url = URL(string: u) {
+                if let saved = CoverStore.image(url) {
+                    Image(platform: saved).resizable().scaledToFill()
+                } else if let u = url, let url = URL(string: u) {
                     AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
                         switch phase {
                         case .success(let img): img.resizable().scaledToFill()

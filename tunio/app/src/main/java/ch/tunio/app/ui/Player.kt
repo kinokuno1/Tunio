@@ -263,7 +263,7 @@ fun NowPlayingScreen() {
                             val side = if (maxWidth < maxHeight) maxWidth else maxHeight
                             val s by animateFloatAsState(if (playing || preparing) 1f else 0.88f, spring(dampingRatio = 0.7f, stiffness = 300f), label = "cover")
                             Box(Modifier.size(side).scale(s).clip(RoundedCornerShape(14.dp)).background(Surface30Hi), contentAlignment = Alignment.Center) {
-                                AsyncImage(model = track.thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { Library.coverFailed(track.id) })
+                                AsyncImage(model = ch.tunio.app.engine.Covers.model(track.thumbnail), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { Library.coverFailed(track.id) })
                                 if (preparing) {
                                     Column(
                                         Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(18.dp),
@@ -611,7 +611,7 @@ private fun FlowingBackground(cover: String?, playing: Boolean) {
             val h = maxHeight
             for (k in 0 until 3) {
                 AsyncImage(
-                    model = cover, contentDescription = null, contentScale = ContentScale.Crop,
+                    model = ch.tunio.app.engine.Covers.model(cover), contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(w * 1.3f)
                         .graphicsLayer {
@@ -625,7 +625,7 @@ private fun FlowingBackground(cover: String?, playing: Boolean) {
                 )
             }
         } else if (cover != null) {
-            AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f })
+            AsyncImage(model = ch.tunio.app.engine.Covers.model(cover), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f })
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
     }

@@ -462,9 +462,48 @@ final class Player: ObservableObject {
             MainActor.assumeIsolated { self?.seek(to: e.positionTime) }
             return .success
         }
+        // Heart, shuffle and repeat on the lock screen and in CarPlay's Now Playing screen.
+        c.likeCommand.localizedTitle = "Like"
+        c.likeCommand.localizedShortTitle = "Like"
+        c.likeCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let t = self?.current { Library.shared.toggleLike(t) }
+                self?.updateCommandStates()
+            }
+            return .success
+        }
+        c.changeShuffleModeCommand.addTarget { [weak self] e in
+            guard let e = e as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if (e.shuffleType != .off) != self.shuffle { self.toggleShuffle() }
+                if e.shuffleType == .off && self.shuffle { self.toggleShuffle() }
+                self.updateCommandStates()
+            }
+            return .success
+        }
+        c.changeRepeatModeCommand.addTarget { [weak self] e in
+            guard let e = e as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let want: Repeat = e.repeatType == .one ? .one : e.repeatType == .all ? .all : .off
+                for _ in 0..<3 where self.repeatMode != want { self.cycleRepeat() }
+                self.updateCommandStates()
+            }
+            return .success
+        }
+    }
+
+    /// Keeps the heart, shuffle and repeat buttons (lock screen, CarPlay) showing the current state.
+    private func updateCommandStates() {
+        let c = MPRemoteCommandCenter.shared()
+        c.likeCommand.isActive = current.map { Library.shared.isLiked($0) } ?? false
+        c.changeShuffleModeCommand.currentShuffleType = shuffle ? .items : .off
+        c.changeRepeatModeCommand.currentRepeatType = repeatMode == .one ? .one : repeatMode == .all ? .all : .off
     }
 
     private func updateNowPlaying() {
+        updateCommandStates()
         guard let t = current else { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; return }
         var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
         if info[MPMediaItemPropertyTitle] as? String != t.title || artworkFor != t.id { info[MPMediaItemPropertyArtwork] = nil }
@@ -474,10 +513,10 @@ final class Player: ObservableObject {
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Clock.shared.time
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        if artworkFor != t.id, let u = t.thumbnailURL {
+        if artworkFor != t.id, t.thumbnail != nil {
             artworkFor = t.id
             Task {
-                guard let data = try? await Net.get(u), let img = PlatformImage(data: data), self.current?.id == t.id else { return }
+                guard let data = await CoverStore.data(t.thumbnail), let img = PlatformImage(data: data), self.current?.id == t.id else { return }
                 let art = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
                 var i = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
                 i[MPMediaItemPropertyArtwork] = art

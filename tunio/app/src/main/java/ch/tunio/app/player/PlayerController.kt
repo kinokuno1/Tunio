@@ -296,7 +296,7 @@ object PlayerController {
                 MediaMetadata.Builder()
                     .setTitle(t.title)
                     .setArtist(t.artist)
-                    .setArtworkUri(t.thumbnail?.let { Uri.parse(it) })
+                    .setArtworkUri(ch.tunio.app.engine.Covers.local(t.thumbnail)?.let { Uri.fromFile(it) } ?: t.thumbnail?.let { Uri.parse(it) })
                     .setIsPlayable(true)
                     .setIsBrowsable(false)
                     .build(),

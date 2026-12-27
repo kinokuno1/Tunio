@@ -51,6 +51,12 @@ object AudioStore {
         offlineDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(context.filesDir, "music"), "offline").apply { mkdirs() }
         cacheDir = File(context.cacheDir, "audio").apply { mkdirs() }
         offline.value = offlineDir.listFiles()?.filter { it.isFile && !it.name.contains(".part") }?.map { it.name.substringBeforeLast('.') }?.toSet().orEmpty()
+        Covers.init(context)
+        // Songs downloaded before covers were saved: save theirs now, quietly.
+        scope.launch {
+            kotlinx.coroutines.delay(5_000)
+            offline.value.forEach { id -> Covers.save(ch.tunio.app.data.Library.track(id)?.thumbnail) }
+        }
     }
 
     fun isOffline(id: String) = id in offline.value
@@ -192,6 +198,7 @@ object AudioStore {
             }
         }
         offline.update { it + track.id }
+        scope.launch { Covers.save(Library.track(track.id)?.thumbnail ?: track.thumbnail) }
     }
 
     /** Progress of the offline download queue (what the notification shows). */

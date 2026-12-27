@@ -99,7 +99,7 @@ fun Artwork(url: String?, size: Dp, corner: Dp = 6.dp, modifier: Modifier = Modi
         Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(size / 2.6f))
         if (url != null) {
             AsyncImage(
-                model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size),
+                model = ch.tunio.app.engine.Covers.model(url), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size),
                 // an expired or broken cover: look the song's cover up again
                 onError = { if (trackId != null) Library.coverFailed(trackId) },
             )

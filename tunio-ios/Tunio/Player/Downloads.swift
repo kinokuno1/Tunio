@@ -22,6 +22,11 @@ final class Downloads: ObservableObject {
         folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Offline")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         rescan()
+        // Songs downloaded before covers were saved: save theirs now, quietly.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            for id in self.offline { await CoverStore.save(Library.shared.track(id)?.thumbnail) }
+        }
     }
 
     func rescan() {
@@ -113,6 +118,7 @@ final class Downloads: ObservableObject {
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: tmp, to: dest)
             offline.insert(t.id)
+            await CoverStore.save(Library.shared.track(t.id)?.thumbnail ?? t.thumbnail)
         } catch {
             if !cancelling { lastError = "Couldn't download “\(t.title)”: \(error.localizedDescription)" }
         }

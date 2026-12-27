@@ -122,7 +122,7 @@ private fun VideoCard(v: OfflineVideos.Video, onPlay: () -> Unit, onDelete: () -
             contentAlignment = Alignment.Center,
         ) {
             if (v.thumbnail != null) {
-                AsyncImage(v.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(ch.tunio.app.engine.Covers.model(v.thumbnail), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (v.done) 0.18f else 0.5f)))
             when {

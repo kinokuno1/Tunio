@@ -193,7 +193,7 @@ fun CoverBackground(cover: String?, modifier: Modifier = Modifier) {
         } else {
             Box(Modifier.fillMaxSize().background(MenuGradient))
             AsyncImage(
-                model = cover,
+                model = ch.tunio.app.engine.Covers.model(cover),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f; alpha = 0.60f }.blur(90.dp),

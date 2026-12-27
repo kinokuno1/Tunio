@@ -87,7 +87,9 @@ struct Art: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint)
-            if let u = url, let link = URL(string: u) {
+            if let saved = CoverStore.image(url) {
+                Image(platform: saved).resizable().scaledToFill()
+            } else if let u = url, let link = URL(string: u) {
                 AsyncImage(url: link) { phase in
                     if let img = phase.image { img.resizable().scaledToFill() } else { placeholder }
                 }

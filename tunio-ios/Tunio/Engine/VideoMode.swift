@@ -195,6 +195,7 @@ final class VideoMode: ObservableObject {
         try FileManager.default.moveItem(at: tmp, to: dest)
         var list = loadIndex().filter { $0.file != file }
         list.insert(Saved(file: file, title: t.title, artist: t.artist, thumbnail: t.thumbnail), at: 0)
+        await CoverStore.save(t.thumbnail)
         writeIndex(list)
         refreshSaved()
         Player.shared.message = "Video saved: watch it in the Videos tab"

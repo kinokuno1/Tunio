@@ -176,7 +176,11 @@ struct CollectionView: View {
     }
 
     @ViewBuilder private var header: some View {
-        if let c = coverURL, let u = URL(string: c) {
+        if let saved = CoverStore.image(coverURL) {
+            Image(platform: saved).resizable().scaledToFill()
+                .frame(height: 420).blur(radius: 60).opacity(0.55).clipped()
+                .overlay(LinearGradient(colors: [.clear, Theme.c60], startPoint: .top, endPoint: .bottom))
+        } else if let c = coverURL, let u = URL(string: c) {
             AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
                 .frame(height: 420).blur(radius: 60).opacity(0.55).clipped()
                 .overlay(LinearGradient(colors: [.clear, Theme.c60], startPoint: .top, endPoint: .bottom))

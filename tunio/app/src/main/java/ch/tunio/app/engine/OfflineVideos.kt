@@ -36,6 +36,7 @@ object OfflineVideos {
 
     /** Called when a download starts: remembers which song it is, for the title and cover. */
     fun remember(c: Context, downloadId: Long, t: Track) {
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { Covers.save(t.thumbnail) }
         val info = JSONObject().put("title", t.title).put("artist", t.artist).put("thumbnail", t.thumbnail ?: "")
         prefs(c).edit().putString(downloadId.toString(), info.toString()).apply()
     }
