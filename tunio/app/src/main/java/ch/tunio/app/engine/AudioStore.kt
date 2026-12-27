@@ -81,6 +81,17 @@ object AudioStore {
 
     private val streams = java.util.concurrent.ConcurrentHashMap<String, Pair<StreamInfo, Long>>()
 
+    fun forgetStream(id: String) { streams.remove(id) }
+
+    /** Songs playing from a NewPipe address (if that fails, the home server or yt-dlp takes over). */
+    val servedDirect: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** NewPipe's address for [track] (reused for 3 hours, like yt-dlp's). */
+    private fun newPipeStream(track: Track, target: String): suspend () -> StreamInfo? = {
+        streams[track.id]?.takeIf { (_, at) -> System.currentTimeMillis() - at < 3 * 3600_000L }?.first
+            ?: withContext(Dispatchers.IO) { NewPipeSource.audio(target) }?.also { streams[track.id] = it to System.currentTimeMillis() }
+    }
+
     /** Songs the player is streaming from the home server (if that fails mid-song, the phone takes over). */
     val servedByHome: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -92,9 +103,27 @@ object AudioStore {
         if (HomeServer.usable()) {
             if (!quiet) setProgress(track.id, -1f)
             try {
-                val info = HomeServer.audio(target(track), track)
-                servedByHome.add(track.id)
-                return info
+                val target = target(track)
+                // Ask both at once: NewPipe (in the app) and the home server; play whichever is ready first. A song the
+                // server keeps wins in a blink; for a new one NewPipe usually wins, and the server still keeps a copy.
+                val direct = if (NewPipeSource.handles(target) && track.id !in NewPipeSource.failed) newPipeStream(track, target) else null
+                // Both run on their own (not waited for): the slower one is just ignored.
+                val server = scope.async { if (HomeServer.ready(target, track)) HomeServer.audio(target, track) else null }
+                val phone = scope.async { direct?.invoke() }
+                var winner = kotlinx.coroutines.selects.select<Pair<String, StreamInfo>?> {
+                    server.onAwait { info -> info?.let { "server" to it } }
+                    phone.onAwait { info -> info?.let { "phone" to it } }
+                }
+                if (winner == null) { // the first one had nothing: wait for the other
+                    winner = if (server.isCompleted) phone.await()?.let { "phone" to it } else server.await()?.let { "server" to it }
+                }
+                server.cancel()
+                phone.cancel()
+                if (winner != null) {
+                    if (winner.first == "server") { servedByHome.add(track.id); servedDirect.remove(track.id) }
+                    else { servedByHome.remove(track.id); servedDirect.add(track.id) }
+                    return winner.second
+                }
             } finally {
                 progress.update { it - track.id }
             }
@@ -104,7 +133,13 @@ object AudioStore {
         streams[track.id]?.let { (info, at) -> if (System.currentTimeMillis() - at < 3 * 3600_000L) return info }
         if (!quiet) setProgress(track.id, -1f)
         try {
-            val info = Engine.streamInfo(target(track)) ?: return null
+            val target = target(track)
+            // NewPipe first (in the app, fast); yt-dlp if it can't.
+            if (NewPipeSource.handles(target) && track.id !in NewPipeSource.failed) {
+                newPipeStream(track, target)()?.let { servedDirect.add(track.id); return it }
+            }
+            servedDirect.remove(track.id)
+            val info = Engine.streamInfo(target) ?: return null
             streams[track.id] = info to System.currentTimeMillis()
             return info
         } finally {

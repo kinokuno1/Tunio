@@ -237,6 +237,25 @@ object HomeServer {
         cacheKey = "home_${track.id}",
     )
 
+    /**
+     * True once the server can send [track]'s audio (right away for a song it keeps; for a new one, once it found it
+     * on YouTube). Asking also makes the server fetch and keep it, even if the phone plays it from elsewhere.
+     */
+    suspend fun ready(target: String, track: Track): Boolean = withContext(Dispatchers.IO) {
+        if (!usable()) return@withContext false
+        try {
+            val c = open("/audio?url=${enc(target)}&title=${enc(track.title)}&artist=${enc(track.artist)}", readTimeout = 60_000)
+            try {
+                c.setRequestProperty("Range", "bytes=0-1")
+                c.responseCode in 200..299
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: java.io.IOException) {
+            false
+        }
+    }
+
     /** Saves [track]'s audio from the server as dir/key.ext. Null = failed, let the phone download it itself. */
     suspend fun download(target: String, track: Track, dir: File, key: String, onProgress: (Float) -> Unit): File? {
         if (!usable()) return null

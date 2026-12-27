@@ -28,6 +28,7 @@ import android.net.NetworkCapabilities
 import ch.tunio.app.engine.AudioStore
 import ch.tunio.app.engine.Engine
 import ch.tunio.app.engine.HomeServer
+import ch.tunio.app.engine.NewPipeSource
 import ch.tunio.app.engine.Jam
 import ch.tunio.app.engine.JamState
 import kotlinx.coroutines.delay
@@ -202,6 +203,16 @@ object PlayerController {
             override fun onPlayerError(error: PlaybackException) {
                 val fetch = generateSequence(error as Throwable?) { it.cause }.firstOrNull { it is FetchException }
                 val t = current
+                if (fetch == null && t != null && AudioStore.servedDirect.remove(t.id)) {
+                    // NewPipe's address didn't play (YouTube changed something): the home server or yt-dlp takes over.
+                    NewPipeSource.failed.add(t.id)
+                    AudioStore.forgetStream(t.id)
+                    val at = exo.currentPosition
+                    exo.prepare()
+                    if (at > 0) exo.seekTo(at)
+                    exo.play()
+                    return
+                }
                 if (fetch == null && t != null && AudioStore.servedByHome.remove(t.id)) {
                     // The home server stopped answering (e.g. left home Wi-Fi): play this song with the phone instead.
                     HomeServer.markDown()

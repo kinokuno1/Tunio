@@ -52,6 +52,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true // NewPipeExtractor uses newer Java APIs
     }
 
     buildFeatures {
@@ -82,6 +83,9 @@ kotlin {
 }
 
 dependencies {
+    // Finds YouTube audio addresses inside the app (like YouTubeKit on iPhone): much faster than yt-dlp to start a song.
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
     // Compose 1.10 is what the Backdrop (liquid glass) library is built against.
     implementation("androidx.compose.ui:ui:1.10.3")
     implementation("androidx.compose.foundation:foundation:1.10.3")
