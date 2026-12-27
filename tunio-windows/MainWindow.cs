@@ -384,7 +384,7 @@ public sealed class MainWindow : Window
         async void Run()
         {
             list.Children.Clear();
-            list.Children.Add(new ProgressRing { IsActive = true, Margin = new Thickness(0, 40, 0, 0) });
+            list.Children.Add(SkeletonRows(7));
             try
             {
                 JsonNode? r = isLink
@@ -664,7 +664,16 @@ public sealed class MainWindow : Window
         _barTitle.Text = t?.title ?? "Nothing playing";
         _barArtist.Text = t == null ? "Pick a song to start" : _player.Loading ? "Loading…" : t.artist;
         SetArt(_barArt, t?.thumbnail);
-        _playBtn.Content = _player.Loading ? new ProgressRing { IsActive = true, Width = 18, Height = 18 } : new FontIcon { Glyph = _player.Playing ? "\uE769" : "\uE768", FontSize = 16 };
+        if (_player.Loading)
+        {
+            if (_playBtn.Content is not FontIcon { Tag: "loading" })
+            {
+                var pulsing = new FontIcon { Glyph = "\uE768", FontSize = 16, Tag = "loading" }; // play icon breathing while the song gets ready
+                Breathe(pulsing, 0.3);
+                _playBtn.Content = pulsing;
+            }
+        }
+        else _playBtn.Content = new FontIcon { Glyph = _player.Playing ? "\uE769" : "\uE768", FontSize = 16 };
         _playBtn.IsEnabled = t != null;
         var liked = t != null && _lib.liked.Contains(t.id);
         _likeBtn.Content = new FontIcon { Glyph = liked ? "\uEB52" : "\uEB51", FontSize = 16, Foreground = liked ? B("AccentTextFillColorPrimaryBrush") : B("TextFillColorSecondaryBrush") };
@@ -697,7 +706,7 @@ public sealed class MainWindow : Window
         _activeLine = -1;
         _lyricsLines.Children.Clear();
         if (t == null) { _lyricsLines.Children.Add(Note("Play a song to see its lyrics.")); return; }
-        _lyricsLines.Children.Add(new ProgressRing { IsActive = true });
+        _lyricsLines.Children.Add(LyricsSkeleton());
         try
         {
             var r = await _engine.Call("lyrics", new { track = t });
@@ -772,11 +781,76 @@ public sealed class MainWindow : Window
 
     private static ScrollViewer Scroll(UIElement e) => new() { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
+    /// <summary>A page-shaped placeholder (title, songs) while Tunio starts, instead of a spinner.</summary>
     private static UIElement Loading(string text)
     {
-        var s = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        s.Children.Add(new ProgressRing { IsActive = true });
-        s.Children.Add(new TextBlock { Text = text, Foreground = B("TextFillColorSecondaryBrush") });
+        var s = new StackPanel { Spacing = 10, Padding = new Thickness(36, 28, 36, 0) };
+        s.Children.Add(new TextBlock { Text = text, Foreground = B("TextFillColorSecondaryBrush"), Margin = new Thickness(0, 0, 0, 6) });
+        s.Children.Add(Bone(260, 30, 6));
+        s.Children.Add(SkeletonRows(8));
+        return s;
+    }
+
+    // "Phantom" layouts: grey shapes in the layout of what's coming, gently breathing, instead of spinners.
+
+    /// <summary>One grey shape that breathes.</summary>
+    private static Border Bone(double width, double height, double radius = 4)
+    {
+        var b = new Border
+        {
+            Width = width, Height = height, CornerRadius = new CornerRadius(radius), HorizontalAlignment = HorizontalAlignment.Left,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)),
+        };
+        Breathe(b);
+        return b;
+    }
+
+    /// <summary>Fades the element in and out forever (from when it's shown).</summary>
+    private static void Breathe(UIElement e, double low = 0.35)
+    {
+        var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 1, To = low, Duration = TimeSpan.FromMilliseconds(800), AutoReverse = true,
+            RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever,
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.SineEase(),
+        };
+        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, e);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, "Opacity");
+        sb.Children.Add(anim);
+        if (e is FrameworkElement fe)
+        {
+            fe.Loaded += (_, _) => sb.Begin();
+            fe.Unloaded += (_, _) => sb.Stop();
+        }
+    }
+
+    private static readonly int[] SkTitle = { 260, 190, 320, 220, 290, 170, 240 };
+    private static readonly int[] SkSub = { 120, 160, 90, 140, 110, 150, 130 };
+
+    /// <summary>The shape of a list of songs: cover, title, artist.</summary>
+    private static StackPanel SkeletonRows(int count)
+    {
+        var list = new StackPanel { Spacing = 10, Margin = new Thickness(0, 12, 0, 0) };
+        for (var i = 0; i < count; i++)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Opacity = 1 - i * 0.08 };
+            row.Children.Add(Bone(40, 40, 4));
+            var text = new StackPanel { Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(Bone(SkTitle[i % 7], 12));
+            text.Children.Add(Bone(SkSub[i % 7], 9));
+            row.Children.Add(text);
+            list.Children.Add(row);
+        }
+        return list;
+    }
+
+    /// <summary>The shape of lyrics: lines of different lengths.</summary>
+    private static StackPanel LyricsSkeleton()
+    {
+        var s = new StackPanel { Spacing = 16, Margin = new Thickness(0, 16, 0, 0) };
+        double[] widths = { 230, 170, 250, 150, 210, 165, 240, 130 };
+        for (var i = 0; i < widths.Length; i++) { var b = Bone(widths[i], 18, 6); b.Opacity = i == 0 ? 1 : 0.9 - i * 0.08; s.Children.Add(b); }
         return s;
     }
 

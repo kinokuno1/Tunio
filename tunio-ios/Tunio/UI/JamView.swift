@@ -99,7 +99,10 @@ private struct NearbyView: View {
                     }
                 }
             } else if scanning {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Looking for Jams nearby…").font(.footnote).foregroundStyle(Theme.muted)
+                    ForEach(0..<3, id: \.self) { i in SkeletonTrackRow(seed: i, cover: 40) }
+                }.frame(maxWidth: .infinity, minHeight: 240, alignment: .top)
             } else {
                 VStack(spacing: 8) {
                     Tumbleweed().frame(width: 220, height: 72)

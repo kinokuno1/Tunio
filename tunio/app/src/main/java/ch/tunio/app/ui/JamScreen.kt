@@ -287,7 +287,7 @@ private fun Nearby() {
                     }
                 }
             }
-            scanning -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp, color = Muted)
+            scanning -> Column(Modifier.fillMaxWidth()) { repeat(3) { i -> SkeletonTrackRow(i, cover = 40.dp) } }
             else -> Column(Modifier.align(Alignment.Center).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Tumbleweed()
                 Text("Looks like nothing's here.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))

@@ -234,7 +234,7 @@ struct SearchPage: View {
                     }
                 }
                 if loading {
-                    ProgressView().frame(maxWidth: .infinity).padding(40)
+                    VStack(spacing: 6) { ForEach(0..<8, id: \.self) { i in SkeletonTrackRow(seed: i, cover: 40) } }
                 } else if let error {
                     Text(error).foregroundStyle(MacTheme.muted)
                 } else if results.isEmpty {

@@ -357,7 +357,7 @@ fun EngineBanner() {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(Surface30).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (status !is EngineStatus.Failed) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = TextPrimary)
+        if (status !is EngineStatus.Failed) LoadingDots(5.dp)
         Spacer(Modifier.width(12.dp))
         Text(text, fontSize = 13.sp, color = if (status is EngineStatus.Failed) ErrorText else Muted)
     }
@@ -420,13 +420,7 @@ fun SearchScreen() {
             }
         }
         if (loading) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(34.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = TextPrimary)
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (fromLink) "Reading link…" else "Searching…", color = Muted)
-                }
-            }
+            items(7) { i -> SkeletonTrackRow(i) }
         }
         error?.let { e -> item { Text(e, color = ErrorText, modifier = Modifier.padding(20.dp)) } }
         val r = result
@@ -527,7 +521,7 @@ fun LibraryScreen() {
             val coversLeft by Library.coversLeft.collectAsState()
             androidx.compose.animation.AnimatedVisibility(coversLeft > 0) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Muted)
+                    LoadingDots(4.dp, Muted)
                     Spacer(Modifier.width(8.dp))
                     Text("Getting song covers… $coversLeft left", color = Muted, fontSize = 13.sp)
                 }
@@ -642,7 +636,7 @@ fun CollectionScreen(route: Route) {
                     when {
                         missing == 0 -> Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = Good, modifier = Modifier.size(28.dp))
                         downloading > 0 -> {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = TextPrimary)
+                            LoadingDots(5.dp)
                             Spacer(Modifier.width(8.dp))
                             Text("$downloading", color = Muted, fontSize = 13.sp)
                         }

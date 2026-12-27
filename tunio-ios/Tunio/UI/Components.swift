@@ -27,7 +27,7 @@ struct Cover: View {
                         switch phase {
                         case .success(let img): img.resizable().scaledToFill()
                         case .failure: placeholder.onAppear { if let id = trackID { Library.shared.coverFailed(id) } }
-                        default: Color.clear
+                        default: Color.white.opacity(0.06).shimmer()
                         }
                     }
                 } else { placeholder }

@@ -30,7 +30,7 @@ struct SearchView: View {
                 }.listRowBackground(Theme.c30)
             }
             if loading {
-                HStack { Spacer(); ProgressView(fromLink ? "Reading link…" : "Searching…"); Spacer() }.listRowBackground(Color.clear).padding(.vertical, 30)
+                ForEach(0..<7, id: \.self) { i in SkeletonTrackRow(seed: i) }.listRowBackground(Color.clear)
             }
             if let error {
                 Text(error).foregroundStyle(Color(red: 1, green: 0.79, blue: 0.79)).listRowBackground(Color.clear)

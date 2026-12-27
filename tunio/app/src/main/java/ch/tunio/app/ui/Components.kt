@@ -98,10 +98,13 @@ fun Artwork(url: String?, size: Dp, corner: Dp = 6.dp, modifier: Modifier = Modi
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(size / 2.6f))
         if (url != null) {
+            var waiting by remember(url) { mutableStateOf(ch.tunio.app.engine.Covers.local(url) == null) }
+            if (waiting) Box(Modifier.size(size).background(Surface30Hi).shimmer()) // the cover is on its way
             AsyncImage(
                 model = ch.tunio.app.engine.Covers.model(url), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size),
+                onSuccess = { waiting = false },
                 // an expired or broken cover: look the song's cover up again
-                onError = { if (trackId != null) Library.coverFailed(trackId) },
+                onError = { waiting = false; if (trackId != null) Library.coverFailed(trackId) },
             )
         }
     }
@@ -277,7 +280,7 @@ fun OfflineIndicator(track: Track, size: Dp = 16.dp) {
     val p = progress[track.id]
     when {
         track.id in offline -> Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = Good, modifier = Modifier.size(size))
-        p != null && p < 0f -> CircularProgressIndicator(modifier = Modifier.size(size), strokeWidth = 2.dp, color = AccentLight)
+        p != null && p < 0f -> Box(Modifier.size(size), contentAlignment = Alignment.Center) { LoadingDots(size / 5, AccentLight) }
         p != null -> CircularProgressIndicator(progress = { p }, modifier = Modifier.size(size), strokeWidth = 2.dp, color = AccentLight)
     }
 }

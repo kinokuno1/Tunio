@@ -200,7 +200,7 @@ private fun ColumnScope.ServerStep(onPick: (String) -> Unit, onType: () -> Unit,
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
                         }
                         searching -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = TextPrimary)
+                            LoadingDots(6.dp, Muted)
                             Spacer(Modifier.width(10.dp))
                             Text("Looking for your server…", color = Muted)
                         }

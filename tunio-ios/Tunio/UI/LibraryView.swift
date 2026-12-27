@@ -10,7 +10,7 @@ struct LibraryView: View {
         List {
             if library.coversLeft > 0 {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                    LoadingDots(size: 5, color: Theme.muted)
                     Text("Getting song covers… \(library.coversLeft) left").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Color.clear)

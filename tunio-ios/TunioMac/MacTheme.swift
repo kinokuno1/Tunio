@@ -91,7 +91,9 @@ struct Art: View {
                 Image(platform: saved).resizable().scaledToFill()
             } else if let u = url, let link = URL(string: u) {
                 AsyncImage(url: link) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill() } else { placeholder }
+                    if let img = phase.image { img.resizable().scaledToFill() }
+                    else if phase.error != nil { placeholder }
+                    else { Color.white.opacity(0.05).shimmer() }
                 }
             } else {
                 placeholder

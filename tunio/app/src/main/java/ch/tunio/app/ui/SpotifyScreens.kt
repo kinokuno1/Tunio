@@ -197,11 +197,7 @@ fun SpotifyImportScreen() {
         error?.let { e -> item { Text(e, color = ErrorText, modifier = Modifier.padding(20.dp)) } }
         val list = playlists
         if (list == null && error == null) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = AccentLight)
-                }
-            }
+            items(6) { i -> SkeletonTrackRow(i, cover = 56.dp) }
         }
         if (list != null) {
             item { SectionTitle("Your playlists") }

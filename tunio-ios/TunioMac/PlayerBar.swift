@@ -37,7 +37,7 @@ struct PlayerBar: View {
                         ZStack {
                             Circle().fill(Color.white)
                             if player.isLoading {
-                                ProgressView().controlSize(.small).tint(Color(white: 0.08))
+                                Image(systemName: "play.fill").foregroundStyle(Color(white: 0.08)).symbolEffect(.pulse)
                             } else {
                                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                                     .font(.system(size: 16, weight: .bold))
@@ -128,7 +128,7 @@ private struct LyricsPanel: View {
             if player.current == nil {
                 note("Play a song to see its lyrics.")
             } else if loading {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LyricsSkeleton(lineHeight: 18).padding(.horizontal, 4)
             } else if let lines = result?.synced, !lines.isEmpty {
                 ScrollViewReader { proxy in
                     ScrollView {

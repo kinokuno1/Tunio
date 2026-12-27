@@ -160,7 +160,7 @@ fun MiniPlayer(backdrop: Backdrop) {
             }
             if (preparing) {
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = TextPrimary)
+                    LoadingDots(5.dp)
                 }
             } else {
                 Box(Modifier.size(40.dp).clip(CircleShape).tap { PlayerController.togglePlay() }, contentAlignment = Alignment.Center) {
@@ -265,17 +265,20 @@ fun NowPlayingScreen() {
                             Box(Modifier.size(side).scale(s).clip(RoundedCornerShape(14.dp)).background(Surface30Hi), contentAlignment = Alignment.Center) {
                                 AsyncImage(model = ch.tunio.app.engine.Covers.model(track.thumbnail), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { Library.coverFailed(track.id) })
                                 if (preparing) {
-                                    Column(
-                                        Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(18.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    // A light sweeping over the cover, and little messages that change while the song gets ready.
+                                    Box(Modifier.fillMaxSize().shimmer())
+                                    var line by remember { mutableStateOf(0) }
+                                    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(2600); line++ } }
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        if (fetchProgress != null && fetchProgress >= 0f) CircularProgressIndicator(progress = { fetchProgress }, color = TextPrimary)
-                                        else CircularProgressIndicator(color = TextPrimary)
-                                        Spacer(Modifier.height(10.dp))
-                                        Text(
-                                            if (fetchProgress != null && fetchProgress >= 0f) "Fetching audio ${(fetchProgress * 100).toInt()}%" else "Finding audio…",
-                                            color = TextPrimary, fontSize = 13.sp,
-                                        )
+                                        LoadingDots(6.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        androidx.compose.animation.AnimatedContent(
+                                            if (fetchProgress != null && fetchProgress >= 0f) "Getting the song · ${(fetchProgress * 100).toInt()}%" else songWaitingLines[line % songWaitingLines.size],
+                                            transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) }, label = "waiting",
+                                        ) { Text(it, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                                     }
                                 }
                             }
@@ -341,7 +344,7 @@ fun NowPlayingScreen() {
                     Modifier.size(76.dp).clip(CircleShape).background(Color.White).tap { PlayerController.togglePlay() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (preparing) CircularProgressIndicator(Modifier.size(30.dp), color = Bg, strokeWidth = 3.dp)
+                    if (preparing) Box(Modifier.pulse()) { PlayPauseIcon(false, Bg, 44.dp) }
                     else PlayPauseIcon(playing, Bg, 44.dp)
                 }
                 RoundIcon(Icons.Rounded.SkipNext, "Next", 58.dp, 42.dp) { PlayerController.next() }
@@ -382,14 +385,21 @@ private fun LyricsPanel(track: Track, posMs: Long) {
     var result by remember(track.id) { mutableStateOf<LyricsResult?>(null) }
     var loading by remember(track.id) { mutableStateOf(true) }
     var words by remember(track.id) { mutableStateOf<WordLyrics?>(null) }
+    var wordsTried by remember(track.id) { mutableStateOf(false) }
     LaunchedEffect(track.id) {
         loading = true
         result = Lyrics.get(track)
         loading = false
     }
     LaunchedEffect(track.id, mode, loading) {
-        if (mode == "word" && !loading && words == null) words = WordSync.get(track, result)
+        if (mode == "word" && !loading && words == null) {
+            wordsTried = false
+            words = WordSync.get(track, result)
+            wordsTried = true
+        }
     }
+    // Word picked, timing not there yet: the lines keep playing, with a "Loading word by word" pill on top.
+    val wordsPending = mode == "word" && words == null && !wordsTried
     val r = result
     val w = words
     Column(Modifier.fillMaxSize()) {
@@ -405,25 +415,27 @@ private fun LyricsPanel(track: Track, posMs: Long) {
                 }
             }
         }
-        Box(Modifier.weight(1f)) {
-            when {
-                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = TextPrimary)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Looking for lyrics…", color = Muted)
-                    }
+        val view = when {
+            loading -> "skeleton"
+            mode == "word" && w != null && w.lines.isNotEmpty() -> "words"
+            r?.synced != null -> "lines"
+            r?.plain != null -> "plain"
+            r?.instrumental == true -> "instrumental"
+            else -> "none"
+        }
+        androidx.compose.animation.Crossfade(view, Modifier.weight(1f), animationSpec = tween(400), label = "lyrics") { v ->
+          Box(Modifier.fillMaxSize()) {
+            when (v) {
+                "skeleton" -> LyricsSkeleton()
+                "words" -> if (w != null) WordLyricsList(w.lines, posMs)
+                "lines" -> Column {
+                    if (mode == "word" && wordsTried) Text("No word-by-word timing for this song.", color = Muted, fontSize = 12.sp)
+                    r?.synced?.let { LineLyricsList(it, posMs) }
                 }
-                mode == "word" && w == null -> WordsLoading()
-                mode == "word" && w != null && w.lines.isNotEmpty() -> WordLyricsList(w.lines, posMs)
-                r?.synced != null -> Column {
-                    if (mode == "word") Text("No word-by-word timing for this song.", color = Muted, fontSize = 12.sp)
-                    LineLyricsList(r.synced, posMs)
+                "plain" -> LazyColumn(contentPadding = PaddingValues(vertical = 20.dp)) {
+                    item { Text(r?.plain.orEmpty(), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp) }
                 }
-                r?.plain != null -> LazyColumn(contentPadding = PaddingValues(vertical = 20.dp)) {
-                    item { Text(r.plain, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp) }
-                }
-                r?.instrumental == true -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("♪ Instrumental ♪", color = Muted, fontSize = 18.sp) }
+                "instrumental" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("♪ Instrumental ♪", color = Muted, fontSize = 18.sp) }
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         "No lyrics found for this song.\nLRCLIB is made by its community, so new or rare songs may be missing.",
@@ -431,6 +443,11 @@ private fun LyricsPanel(track: Track, posMs: Long) {
                     )
                 }
             }
+            androidx.compose.animation.AnimatedVisibility(
+                wordsPending && (v == "lines" || v == "plain"), Modifier.align(Alignment.TopCenter),
+                enter = androidx.compose.animation.slideInVertically { -it } + fadeIn(), exit = androidx.compose.animation.slideOutVertically { -it } + fadeOut(),
+            ) { WordsLoading() }
+          }
         }
     }
 }
@@ -545,24 +562,16 @@ private fun LyricsModeToggle(mode: String, onChange: (String) -> Unit) {
     }
 }
 
-/** Three dots bouncing while the word timing is looked up. */
+/** The pill shown on top of the lines while word-by-word timing loads. */
 @Composable
 private fun WordsLoading() {
-    val t = rememberInfiniteTransition(label = "dots")
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (i in 0 until 3) {
-                val y by t.animateFloat(
-                    0f, 1f,
-                    infiniteRepeatable(tween(450, delayMillis = 0, easing = androidx.compose.animation.core.FastOutSlowInEasing), AnimRepeat.Reverse,
-                        androidx.compose.animation.core.StartOffset(i * 150)),
-                    label = "dot$i",
-                )
-                Box(Modifier.graphicsLayer { translationY = (4f - 12f * y) * density; alpha = 0.4f + 0.6f * y }.size(10.dp).clip(CircleShape).background(Color.White))
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("Finding word-by-word timing…", color = Muted, fontSize = 14.sp)
+    Row(
+        Modifier.padding(top = 6.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LoadingDots(5.dp)
+        Spacer(Modifier.width(10.dp))
+        Text("Loading word by word…", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

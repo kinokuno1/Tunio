@@ -70,10 +70,19 @@ struct PlayerView: View {
                     .scaleEffect(player.isPlaying ? 1 : 0.9)
                     .animation(.spring(response: 0.45, dampingFraction: 0.75), value: player.isPlaying)
                 if player.isLoading {
-                    VStack(spacing: 10) {
-                        ProgressView().controlSize(.large).tint(.white)
-                        Text(downloads.progress[t.id].map { "Fetching audio \(Int($0 * 100))%" } ?? "Finding audio…").font(.footnote)
-                    }.padding(18).glassy(cornerRadius: 16)
+                    // A light sweeping over the cover, and little messages that change while the song gets ready.
+                    Color.white.opacity(0.05)
+                        .frame(width: side, height: side).shimmer(corner: 14)
+                    TimelineView(.periodic(from: .now, by: 2.6)) { ctx in
+                        HStack(spacing: 10) {
+                            LoadingDots(size: 6)
+                            Text(downloads.progress[t.id].map { "Getting the song · \(Int($0 * 100))%" } ?? WaitingLines.pick(WaitingLines.song, ctx.date))
+                                .font(.footnote.weight(.semibold)).contentTransition(.opacity)
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 10).glassy(cornerRadius: 20)
+                        .animation(.easeInOut(duration: 0.3), value: ctx.date)
+                    }
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.padding(.vertical, 18)
@@ -112,7 +121,7 @@ struct PlayerView: View {
             Button { player.toggle() } label: {
                 ZStack {
                     Circle().fill(Theme.text)
-                    if player.isLoading { ProgressView().tint(Theme.c60) }
+                    if player.isLoading { Image(systemName: "play.fill").font(.system(size: 34)).foregroundStyle(Theme.c60).symbolEffect(.pulse) }
                     else { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 34)).foregroundStyle(Theme.c60).contentTransition(.symbolEffect(.replace)) }
                 }.frame(width: 76, height: 76)
             }
@@ -193,6 +202,7 @@ struct LyricsPanel: View {
     @State private var loading = true
     @State private var words: WordLyrics?
     @State private var loadingWords = false
+    @State private var wordsTried = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -208,18 +218,19 @@ struct LyricsPanel: View {
             }
             Group {
                 if loading {
-                    ProgressView("Looking for lyrics…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if mode == "word" && (loadingWords || words == nil) {
-                    WordsLoading()
+                    LyricsSkeleton().transition(.opacity)
                 } else if mode == "word", let w = words, !w.lines.isEmpty {
-                    wordView(w.lines)
+                    wordView(w.lines).transition(.opacity)
                 } else if let r = result, let lines = r.synced {
+                    // While word timing loads, the lines keep playing, with a little "Loading word by word" pill on top.
                     VStack(spacing: 4) {
-                        if mode == "word" { Text("No word-by-word timing for this song.").font(.caption).foregroundStyle(Theme.muted) }
+                        if mode == "word" && wordsTried && !loadingWords { Text("No word-by-word timing for this song.").font(.caption).foregroundStyle(Theme.muted) }
                         synced(lines)
                     }
+                    .overlay(alignment: .top) { if wordsPending { WordsLoading().transition(.move(edge: .top).combined(with: .opacity)) } }
                 } else if let r = result, let plain = r.plain {
                     ScrollView { Text(plain).font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 20) }
+                        .overlay(alignment: .top) { if wordsPending { WordsLoading().transition(.move(edge: .top).combined(with: .opacity)) } }
                 } else if result?.instrumental == true {
                     message("♪ Instrumental ♪")
                 } else {
@@ -227,9 +238,12 @@ struct LyricsPanel: View {
                 }
             }
             .animation(.easeInOut(duration: 0.3), value: mode)
+            .animation(.easeInOut(duration: 0.4), value: loading)
+            .animation(.spring(response: 0.45, dampingFraction: 0.85), value: wordsPending)
+            .animation(.easeInOut(duration: 0.5), value: words?.lines.isEmpty)
         }
         .task(id: track.id) {
-            loading = true; words = nil
+            loading = true; words = nil; wordsTried = false
             result = await Lyrics.get(track)
             loading = false
         }
@@ -238,8 +252,12 @@ struct LyricsPanel: View {
             loadingWords = true
             words = await WordSync.get(track, lines: result)
             loadingWords = false
+            wordsTried = true
         }
     }
+
+    /// Word picked, timing not there yet.
+    private var wordsPending: Bool { mode == "word" && (loadingWords || !wordsTried) && words == nil }
 
     private func message(_ s: String) -> some View {
         Text(s).font(.headline).multilineTextAlignment(.center).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -370,22 +388,16 @@ private struct WordIcon: View {
 }
 
 /// Three dots bouncing while word timing is looked up.
+/// The pill shown on top of the lines while word-by-word timing loads.
 private struct WordsLoading: View {
-    @State private var up = false
     var body: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 8) {
-                ForEach(0..<3) { i in
-                    Circle().fill(Color.white).frame(width: 10, height: 10)
-                        .offset(y: up ? -8 : 4)
-                        .opacity(up ? 1 : 0.4)
-                        .animation(.easeInOut(duration: 0.45).repeatForever().delay(Double(i) * 0.15), value: up)
-                }
-            }
-            Text("Finding word-by-word timing…").font(.subheadline).foregroundStyle(Theme.muted)
+        HStack(spacing: 10) {
+            LoadingDots(size: 5)
+            Text("Loading word by word…").font(.footnote.weight(.semibold))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { up = true }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .glassy(cornerRadius: 18)
+        .padding(.top, 6)
     }
 }
 

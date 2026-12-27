@@ -72,7 +72,7 @@ struct OnboardingView: View {
                 if searching || !home.found.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         if home.found.isEmpty {
-                            HStack(spacing: 10) { ProgressView(); Text("Looking for your server…").foregroundStyle(Theme.muted) }
+                            HStack(spacing: 10) { LoadingDots(size: 6, color: Theme.muted); Text("Looking for your server…").foregroundStyle(Theme.muted) }
                         }
                         ForEach(home.found, id: \.self) { a in
                             Button { address = a; problem = nil; step = .password } label: {
