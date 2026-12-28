@@ -5,14 +5,15 @@
 # Tunio
 
 **Your music from YouTube, SoundCloud, TikTok and Spotify — in one app, on every device.**<br>
-No ads. No account. Offline downloads, synced lyrics, listening together — and an optional home server that keeps every song ready.
+No ads. No Premium. No Electron: native apps for Android, iPhone, Mac and Windows. Offline downloads, synced lyrics, listening together — and an optional home server that keeps every song ready.
 
 ![Android](https://img.shields.io/badge/Android-8%2B-1A1823?style=flat-square&labelColor=0E0E12&logo=android&logoColor=white)
 ![iPhone](https://img.shields.io/badge/iPhone-iOS%2017%2B-1A1823?style=flat-square&labelColor=0E0E12&logo=apple&logoColor=white)
+![Mac](https://img.shields.io/badge/Mac-macOS%2015%2B-1A1823?style=flat-square&labelColor=0E0E12&logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-1A1823?style=flat-square&labelColor=0E0E12&logo=windows&logoColor=white)
 ![Home server](https://img.shields.io/badge/Home%20server-Raspberry%20Pi-1A1823?style=flat-square&labelColor=0E0E12&logo=raspberrypi&logoColor=white)
 
-[**Download**](https://github.com/kinokuno1/Claude-allowed/releases/tag/tunio-latest) · [Features](#-features) · [Screenshots](#-screenshots) · [Install](#-install) · [Home server](#-home-server) · [FAQ](#-faq)
+[**Download**](https://github.com/kinokuno1/Tunio/releases/tag/tunio-latest) · [Features](#-features) · [Screenshots](#-screenshots) · [Install](#-install) · [Home server](#-home-server) · [FAQ](#-faq)
 
 <br>
 
@@ -107,7 +108,7 @@ No ads. No account. Offline downloads, synced lyrics, listening together — and
 
 ## 📥 Install
 
-Everything is on the [**latest release**](https://github.com/kinokuno1/Claude-allowed/releases/tag/tunio-latest).
+Everything is on the [**latest release**](https://github.com/kinokuno1/Tunio/releases/tag/tunio-latest).
 
 ### Android
 1. Download **`Tunio-arm64.apk`** (almost every phone since 2017; if it won't install, take `Tunio-universal.apk`).
@@ -138,7 +139,7 @@ Tunio is sideloaded with your own Apple ID (free) using [iloader](https://iloade
 Optional, but it makes everything faster: run it on a Raspberry Pi (or any always-on Linux computer).
 
 ```bash
-curl -fsSL https://github.com/kinokuno1/Claude-allowed/releases/download/tunio-latest/install-tunio-server.sh | sudo bash
+curl -fsSL https://github.com/kinokuno1/Tunio/releases/download/tunio-latest/install-tunio-server.sh | sudo bash
 ```
 
 The installer prints the server's address, its password and a QR code. In the app, **Settings › Home server › Scan its QR code** (or let the first-launch setup find it on your Wi-Fi).
@@ -147,7 +148,7 @@ The installer prints the server's address, its password and a QR code. In the ap
 - Every night it fills itself with the playlists you list on its page (the charts by default) and updates yt-dlp.
 - It hosts **Jams** and makes the MP4s for **video mode** on the phones.
 - It can run a **Discord music bot** (`/play`, queue, loop, autoplay, effects, lyrics) that plays from the same cache:
-  `curl -fsSL https://github.com/kinokuno1/Claude-allowed/releases/download/tunio-latest/install-tunio-bot.sh | sudo bash`
+  `curl -fsSL https://github.com/kinokuno1/Tunio/releases/download/tunio-latest/install-tunio-bot.sh | sudo bash`
 - Use it away from home with Tailscale, or a domain (e.g. DuckDNS) behind Caddy with ports 80/443 forwarded.
 
 More: [`tunio-desktop/server/README.md`](tunio-desktop/server/README.md).
