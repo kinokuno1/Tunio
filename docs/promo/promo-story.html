@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1080px; height: 1920px; background: #C9B6FF; font-family: Inter, system-ui, sans-serif; color: #F2F1F7;
+         display: flex; align-items: flex-start; justify-content: center; overflow: hidden; }
+  .win { width: 960px; height: 1790px; margin-top: 130px; background: #0E0E12; border-radius: 26px 26px 0 0; overflow: hidden;
+         box-shadow: 0 40px 90px rgba(40, 20, 90, .45), 0 0 0 1px rgba(255,255,255,.06) inset; display: flex; flex-direction: column; }
+  .bar { height: 54px; display: flex; align-items: center; gap: 10px; padding: 0 22px; background: #15141B; }
+  .bar i { width: 14px; height: 14px; border-radius: 50%; display: block; }
+  .page { margin: 22px 26px 0; flex: 1; border: 1px solid #2A2833; border-bottom: 0; border-radius: 16px 16px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+  .tabs { display: flex; gap: 38px; padding: 0 30px; border-bottom: 1px solid #2A2833; height: 70px; align-items: stretch; font-size: 21px; }
+  .tabs span { display: flex; align-items: center; color: #B9B6C6; }
+  .tabs .on { color: #fff; font-weight: 600; box-shadow: inset 0 -3px 0 #8B5CF6; }
+  .tabs .menu { margin-left: auto; color: #8E8A9C; font-size: 26px; }
+  .body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 64px 40px 0; text-align: center; }
+  .logo { width: 210px; height: 210px; border-radius: 46px; box-shadow: 0 16px 40px rgba(124, 77, 238, .45); }
+  h1 { font-size: 108px; font-weight: 800; letter-spacing: -1.5px; margin-top: 18px; }
+  hr { width: 100%; border: 0; border-top: 1px solid #2A2833; margin: 22px 0 26px; }
+  .tag { font-size: 38px; font-weight: 600; line-height: 1.35; color: #fff; }
+  .sub { font-size: 30px; line-height: 1.45; color: #C9C6D4; margin-top: 10px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 30px; max-width: 860px; }
+  .b { display: flex; font-family: "JetBrains Mono", monospace; font-size: 22px; border-radius: 4px; overflow: hidden; }
+  .b span { padding: 6px 10px; background: #1F1D27; color: #E4E2EC; }
+  .b strong { padding: 6px 10px; background: #C9B6FF; color: #17131F; font-weight: 700; }
+  .phones { position: relative; width: 100%; height: 760px; margin-top: 56px; }
+  .phones img { position: absolute; border-radius: 34px; box-shadow: 0 30px 60px rgba(0,0,0,.55); }
+  .phones .l { width: 300px; left: 20px; top: 70px; transform: rotate(-6deg); }
+  .phones .r { width: 300px; right: 20px; top: 70px; transform: rotate(6deg); }
+  .phones .c { width: 350px; left: 50%; margin-left: -175px; top: 0; z-index: 2; }
+</style></head>
+<body>
+  <div class="win">
+    <div class="bar"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i></div>
+    <div class="page">
+      <div class="tabs"><span class="on">README</span><span>Releases</span><span class="menu">☰</span></div>
+      <div class="body">
+        <img class="logo" src="../images/logo.png">
+        <h1>Tunio</h1>
+        <hr>
+        <div class="tag">Spotify, YouTube, SoundCloud &amp; TikTok —<br>in one native app, on every device.</div>
+        <div class="sub">No ads. No Premium. No Electron.<br>Offline downloads, synced lyrics, listening together.</div>
+        <div class="badges">
+          <div class="b"><span>Android</span><strong>8+</strong></div>
+          <div class="b"><span>iPhone</span><strong>iOS 17+</strong></div>
+          <div class="b"><span>Mac</span><strong>macOS 15+</strong></div>
+          <div class="b"><span>Windows</span><strong>10 | 11</strong></div>
+          <div class="b"><span>price</span><strong>free</strong></div>
+        </div>
+        <div class="phones">
+          <img class="l" src="phone-home.png"><img class="r" src="../images/lyrics.png"><img class="c" src="../images/player.png">
+        </div>
+      </div>
+    </div>
+  </div>
+</body></html>
